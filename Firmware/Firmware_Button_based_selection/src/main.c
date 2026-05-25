@@ -8,7 +8,7 @@
 #include "PDM.h"
 #include "Playback.h"
 #include "led.h"
-#include "swicthes.h"
+#include "switches.h"
 
 #define STARTUP_LED_ON_MS 500U
 #define ERROR_BLINK_ON_MS 150U

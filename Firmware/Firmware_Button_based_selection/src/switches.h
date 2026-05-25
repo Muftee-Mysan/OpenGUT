@@ -1,5 +1,5 @@
-#ifndef SWICTHES_H
-#define SWICTHES_H
+#ifndef SWITCHES_H
+#define SWITCHES_H
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -9,4 +9,4 @@ bool Switch_Pressed(uint8_t switch_number);
 bool Switch_Is_Down(uint8_t switch_number);
 void Switches_Clear_All(void);
 
-#endif /* SWICTHES_H */
+#endif /* SWITCHES_H */

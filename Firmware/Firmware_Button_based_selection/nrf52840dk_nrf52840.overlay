@@ -136,7 +136,6 @@
         reg = <0>;
         status = "okay";
         spi-max-frequency = <8000000>;
-        cd-gpios = <&gpio1 7 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
 
         mmc {
             compatible = "zephyr,sdmmc-disk";
@@ -144,6 +143,10 @@
             disk-name = "SD";
         };
     };
+};
+
+&qspi {
+    status = "disabled";
 };
 
 &pdm0 {

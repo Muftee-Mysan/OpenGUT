@@ -10,7 +10,7 @@ target_sources(app PRIVATE
 	src/PDM.c
 	src/Playback.c
 	src/SD.c
-	src/swicthes.c
+	src/switches.c
 )
 
 set(pyocd_target_args "--allow-initial-erase")

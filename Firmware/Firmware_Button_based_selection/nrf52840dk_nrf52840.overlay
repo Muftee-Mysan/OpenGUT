@@ -43,12 +43,12 @@
         compatible = "gpio-keys";
 
         button1: button_1 {
-            gpios = <&gpio1 6 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+            gpios = <&gpio1 2 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
             label = "Switch 1";
         };
 
         button2: button_2 {
-            gpios = <&gpio0 28 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
+            gpios = <&gpio1 10 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
             label = "Switch 2";
         };
     };
@@ -69,32 +69,32 @@
 &pinctrl {
     spi1_default: spi1_default {
         group1 {
-            psels = <NRF_PSEL(SPIM_SCK, 0, 14)>,
-                    <NRF_PSEL(SPIM_MOSI, 0, 27)>,
-                    <NRF_PSEL(SPIM_MISO, 0, 26)>;
+            psels = <NRF_PSEL(SPIM_SCK, 0, 7)>,
+                    <NRF_PSEL(SPIM_MOSI, 1, 6)>,
+                    <NRF_PSEL(SPIM_MISO, 1, 5)>;
         };
     };
 
     spi1_sleep: spi1_sleep {
         group1 {
-            psels = <NRF_PSEL(SPIM_SCK, 0, 14)>,
-                    <NRF_PSEL(SPIM_MOSI, 0, 27)>,
-                    <NRF_PSEL(SPIM_MISO, 0, 26)>;
+            psels = <NRF_PSEL(SPIM_SCK, 0, 7)>,
+                    <NRF_PSEL(SPIM_MOSI, 1, 6)>,
+                    <NRF_PSEL(SPIM_MISO, 1, 5)>;
             low-power-enable;
         };
     };
 
     pdm0_default: pdm0_default {
         group1 {
-            psels = <NRF_PSEL(PDM_CLK, 0, 21)>,
-                    <NRF_PSEL(PDM_DIN, 1, 8)>;
+            psels = <NRF_PSEL(PDM_CLK, 1, 8)>,
+                    <NRF_PSEL(PDM_DIN, 1, 3)>;
         };
     };
 
     pdm0_sleep: pdm0_sleep {
         group1 {
-            psels = <NRF_PSEL(PDM_CLK, 0, 21)>,
-                    <NRF_PSEL(PDM_DIN, 1, 8)>;
+            psels = <NRF_PSEL(PDM_CLK, 1, 8)>,
+                    <NRF_PSEL(PDM_DIN, 1, 3)>;
             low-power-enable;
         };
     };
@@ -103,7 +103,8 @@
         group1 {
             psels = <NRF_PSEL(I2S_SCK_M, 0, 12)>,
                     <NRF_PSEL(I2S_LRCK_M, 0, 20)>,
-                    <NRF_PSEL(I2S_SDOUT, 0, 15)>;
+                    <NRF_PSEL(I2S_SDOUT, 0, 21)>,
+                    <NRF_PSEL(I2S_MCK, 1, 9)>;
         };
     };
 
@@ -111,7 +112,8 @@
         group1 {
             psels = <NRF_PSEL(I2S_SCK_M, 0, 12)>,
                     <NRF_PSEL(I2S_LRCK_M, 0, 20)>,
-                    <NRF_PSEL(I2S_SDOUT, 0, 15)>;
+                    <NRF_PSEL(I2S_SDOUT, 0, 21)>,
+                    <NRF_PSEL(I2S_MCK, 1, 9)>;
             low-power-enable;
         };
     };
@@ -127,13 +129,14 @@
     pinctrl-0 = <&spi1_default>;
     pinctrl-1 = <&spi1_sleep>;
     pinctrl-names = "default", "sleep";
-    cs-gpios = <&gpio0 16 GPIO_ACTIVE_LOW>;
+    cs-gpios = <&gpio1 4 GPIO_ACTIVE_LOW>;
 
     sdhc0: sdhc@0 {
         compatible = "zephyr,sdhc-spi-slot";
         reg = <0>;
         status = "okay";
         spi-max-frequency = <8000000>;
+        cd-gpios = <&gpio1 7 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>;
 
         mmc {
             compatible = "zephyr,sdmmc-disk";

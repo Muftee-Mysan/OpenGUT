@@ -1,0 +1,33 @@
+# Build outputs
+
+**/build/
+
+# Zephyr/NCS generated files
+.west/
+twister-out/
+zephyr/.config
+zephyr/.config.old
+zephyr/include/generated/
+zephyr/generated/
+zephyr/zephyr.*
+zephyr/merged.*
+zephyr/modules.txt
+zephyr_modules.txt
+*_sysbuild_cache.txt
+
+# CMake/Ninja generated files
+CMakeCache.txt
+CMakeFiles/
+cmake_install.cmake
+compile_commands.json
+build.ninja
+.ninja_deps
+.ninja_log
+
+# Python/tool caches
+__pycache__/
+*.py[cod]
+.cache/
+
+# Editor/local settings
+.vscode/

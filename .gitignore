@@ -1,0 +1,24 @@
+# Virtual environments
+.venv/
+Models/FISC-net/fisc-net/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+# Backup/merge leftovers
+*.orig
+
+# Data and model outputs (large files)
+datasets/
+Models/FISC-net/data/
+Models/FISC-net/models/
+Models/Celik et al./cwt10ms_new2010_dp4/
+Models/Celik et al./cwt10ms_new2010_dp4_FRchanged/
+
+# OS/editor junk
+.DS_Store
+.vscode/

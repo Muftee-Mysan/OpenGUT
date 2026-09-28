@@ -16,6 +16,9 @@ __pycache__/
 datasets/
 Models/FISC-net/data/
 Models/FISC-net/models/
+Models/BS-SED-UNet/data/
+Models/BS-SED-UNet/models/
+Models/BS-SED-UNet/results/
 Models/Celik et al./cwt10ms_new2010_dp4/
 Models/Celik et al./cwt10ms_new2010_dp4_FRchanged/
 

@@ -11,7 +11,9 @@ Usage:
 """
 
 import argparse
+import csv
 import logging
+import os
 
 import numpy as np
 import librosa
@@ -142,12 +144,34 @@ def save_filtered_segments(results, sr, out_prefix="filtered_bowel_segment"):
             log.info("Wrote filtered bowel-sound segment: %s", out_path)
 
 
+def save_results_csv(results, recording_label, recording_score, positive_frames, csv_path):
+    """Save frame predictions and a final recording-level summary row."""
+    columns = ["row_type", "start_sec", "end_sec", "label", "score",
+               "raw_score", "positive_frames"]
+    with open(csv_path, "w", newline="", encoding="utf-8") as csv_file:
+        writer = csv.DictWriter(csv_file, fieldnames=columns)
+        writer.writeheader()
+        for frame in results:
+            writer.writerow({
+                "row_type": "frame", "start_sec": frame["start_sec"],
+                "end_sec": frame["end_sec"], "label": frame["label"],
+                "score": frame["score"],
+                "raw_score": frame.get("raw_score", frame["score"]),
+            })
+        writer.writerow({
+            "row_type": "recording_summary", "label": recording_label,
+            "score": recording_score, "positive_frames": positive_frames,
+        })
+    log.info("Saved prediction results to %s", csv_path)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("wav_path")
     parser.add_argument("--keras", default=None, help="Path to a .keras model (default: models/fiscnet_final.keras)")
     parser.add_argument("--tflite", default=None, help="Path to a .tflite model (overrides --keras)")
     parser.add_argument("--save-filtered", action="store_true", help="Save band-pass filtered positive segments to disk")
+    parser.add_argument("--csv", default=None, help="CSV output path (default: <recording>_predictions.csv beside the audio)")
     args = parser.parse_args()
 
     keras_path = args.keras or (f"{config.MODEL_DIR}/fiscnet_final.keras" if not args.tflite else None)
@@ -159,6 +183,9 @@ if __name__ == "__main__":
 
     recording_label, recording_score, positive_frames = recording_prediction(results)
     log.info("Recording prediction: %-16s score=%.3f positive_frames=%d", recording_label, recording_score, positive_frames)
+
+    csv_path = args.csv or os.path.splitext(args.wav_path)[0] + "_predictions.csv"
+    save_results_csv(results, recording_label, recording_score, positive_frames, csv_path)
 
     if args.save_filtered:
         save_filtered_segments(results, sr)

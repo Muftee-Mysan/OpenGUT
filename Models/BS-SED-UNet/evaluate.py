@@ -100,7 +100,13 @@ TUNE_MAX_GAPS = (0, 1, 2)
 
 
 def tune_thresholds(predict, stats=None, split="val", objective="mean"):
-    """Grid-search post-processing on the validation split.
+    """Grid-search post-processing for a model on the validation split."""
+    stats = stats or features.load_norm_stats()
+    return tune_on_predictions(predict_split(predict, split, stats), objective, split)
+
+
+def tune_on_predictions(predictions, objective="mean", split="val"):
+    """Grid-search post-processing on precomputed [(raw, labels, has_bs)].
 
     Frame stage: high threshold, optional hysteresis low threshold, median
     kernel, minimum run and gap bridging, maximising `objective`: "frame"
@@ -108,8 +114,6 @@ def tune_thresholds(predict, stats=None, split="val", objective="mean"):
     be gamed by merging everything into a few long events, so "mean" is the
     default. Recording stage: the recording threshold maximising recording F1.
     """
-    stats = stats or features.load_norm_stats()
-    predictions = predict_split(predict, split, stats)
     y_true = np.concatenate([labels for _, labels, _ in predictions]).astype(bool)
 
     best, best_score = None, -1.0
@@ -150,10 +154,15 @@ def tune_thresholds(predict, stats=None, split="val", objective="mean"):
 
 def evaluate_split(predict, split="test", stats=None, thresholds=None):
     stats = stats or features.load_norm_stats()
+    return evaluate_predictions(predict_split(predict, split, stats), thresholds, split)
+
+
+def evaluate_predictions(predictions, thresholds=None, split="test", verbose=True):
+    """Frame, event and recording metrics for precomputed [(raw, labels, has_bs)]."""
     thresholds = thresholds or inference.load_thresholds()
     y_true, raw_scores, post_labels, counts = [], [], [], []
     rec_true, rec_pred = [], []
-    for raw, labels, has_bs in predict_split(predict, split, stats):
+    for raw, labels, has_bs in predictions:
         scores, post = inference.postprocess(raw, thresholds)
         y_true.append(labels)
         raw_scores.append(raw)
@@ -189,7 +198,8 @@ def evaluate_split(predict, split="test", stats=None, thresholds=None):
         "frame_confusion_postprocessed": confusion_matrix(y_true, post_labels, labels=[0, 1]).tolist(),
     }
     results = json.loads(json.dumps(results, default=float))
-    log.info("Evaluation on %s split:\n%s", split, json.dumps(results, indent=2))
+    if verbose:
+        log.info("Evaluation on %s split:\n%s", split, json.dumps(results, indent=2))
     return results
 
 

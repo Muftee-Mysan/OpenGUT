@@ -13,10 +13,10 @@ is not public.
 
 | Step | What happens |
 |---|---|
-| Signal | Resample to 8 kHz, peak-normalise, 5th-order Butterworth band-pass 10–1000 Hz |
+| Signal | Resample to 8 kHz, peak-normalise, 5th-order Butterworth band-pass 80–2000 Hz (the paper used 10–1000 Hz; 80–2000 scored better here) |
 | Clips | 5 s windows, 50% overlap. The Kaggle recordings are 2 s long, so each one is periodically extended to 5 s, as the paper does |
 | Features | 20 ms Hamming frames every 10 ms → 40 log-Mel → 40 MFCC → z-score. One clip = 500 frames |
-| Model | U-Net of BS-Blocks (1×1 squeeze → 3×3 → 1×1 expand, residual), 3 down / 3 up, frame-wise SED head. ~152K parameters in the inference graph |
+| Model | U-Net of BS-Blocks (1×1 squeeze → 3×3 → 1×1 expand, residual), 3 down / 3 up, frame-wise SED head. 151.6K parameters / 700.7M FLOPs per 5 s clip with the full decoder |
 | Stage A1 | Supervised frame SED, BCE weighted for the ~6.5% positive frames |
 | Stage A2 | SED plus masked-MFCC reconstruction (15% of frames masked), encoder frozen, α 1.0 → 0.5 |
 | Stage B | Frame loss plus clip-level loss with linear-softmax pooling Σp²/Σp, lower encoder LR |
@@ -47,6 +47,11 @@ Set `CUDA_VISIBLE_DEVICES=` to force the CPU. A full run takes about 30 min on t
   with the clip-level loss.
 - The paper does not give channel widths, head sizes, the α schedule or epoch counts.
   These are set in `config.py`.
+- `DECODER_FREQ_UP_STAGES` (0–3) sets how many decoder stages also rebuild the
+  MFCC axis; the output always has one value per 10 ms frame. 3 is the paper's
+  symmetric decoder (40 rows, 700.7M FLOPs). 0 rebuilds time only (5 rows,
+  261.1M FLOPs), which cost 0.05 event F1 on this data. 1 and 2 are in between.
+  A checkpoint only loads with the setting it was trained with.
 - The SED head is frame-wise and shared across frames. The paper flattens to a
   500-output FC layer, which would add roughly 10M parameters with this decoder.
 - Not yet implemented: mean-teacher semi-supervision on unlabeled recordings (paper

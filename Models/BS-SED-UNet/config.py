@@ -37,14 +37,14 @@ CLASS_NAMES = ["no_bowel_sound", "bowel_sound"]
 # Signal preprocessing (paper Sec. II-B)
 # ---------------------------------------------------------------------
 SAMPLE_RATE = 8000
-BANDPASS_LOW_HZ = 80              # paper: BS energy lives in 10-1000 Hz
-BANDPASS_HIGH_HZ = 2000
+BANDPASS_LOW_HZ = 80              # literature BS band 80-2000 Hz; the paper used
+BANDPASS_HIGH_HZ = 2000           # 10-1000 Hz (80-2000 scored better on this data)
 BUTTERWORTH_ORDER = 5
 
 # 5 s clips, 50% overlap; 20 ms Hamming frames with a 10 ms shift, so one
 # clip yields 500 frames. Frame t is centred on the 10 ms cell
 # [t*10 ms, (t+1)*10 ms), the same timeline FISC-net predicts on.
-CLIP_DURATION = 5.0
+CLIP_DURATION = 2.0
 CLIP_OVERLAP = 0.5
 CLIP_LENGTH = int(SAMPLE_RATE * CLIP_DURATION)
 CLIP_HOP_LENGTH = int(CLIP_LENGTH * (1 - CLIP_OVERLAP))
@@ -57,7 +57,7 @@ FRAME_DURATION = HOP_LENGTH / SAMPLE_RATE
 # FilterAugment can act on the Mel bands first.
 N_FFT = 512                       # zero-padded 160-sample frames -> 15.6 Hz bins
 N_MELS = 40
-N_MFCC = 40
+N_MFCC = 24
 MEL_FMIN = 0
 MEL_FMAX = BANDPASS_HIGH_HZ
 LOG_EPS = 1e-10
@@ -71,6 +71,15 @@ BLOCK_SQUEEZE_RATIO = 4           # BS-Block 1x1 compression factor
 HEAD_CHANNELS = 4                 # 1x1 conv before the frame-wise FC head
 HEAD_HIDDEN = 64
 HEAD_DROPOUT = 0.3
+# How many decoder stages (deepest first) also upsample the MFCC axis; the
+# others upsample time only. Time is always fully restored (one output per
+# 10 ms frame); this sets how many MFCC rows the decoder rebuilds:
+#   0 -> 5 rows  (261 M FLOPs per 5 s clip, "time-only")
+#   1 -> 10 rows
+#   2 -> 20 rows
+#   3 -> 40 rows (701 M FLOPs, the paper's symmetric U-Net)
+# A checkpoint only loads with the setting it was trained with.
+DECODER_FREQ_UP_STAGES = 2
 
 # ---------------------------------------------------------------------
 # Training (paper Sec. III-B2, adapted to a single labeled dataset)

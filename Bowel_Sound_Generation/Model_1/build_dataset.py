@@ -1,5 +1,5 @@
 """
-build_dataset.py  -  synthetic bowel sound dataset, v1 (synthetic noise)
+build_dataset.py  -  synthetic bowel sound dataset, v1.1 (synthetic noise)
 
 Each window: 2 s noise background + 0..k non-overlapping bowel sound events
 generated with bowel_sound_model_3 (v3.0, unchanged).
@@ -16,8 +16,12 @@ Output (Kaggle-style: one WAV + one CSV per window):
 Design rules (see chat / design doc):
   * Background is made the same way for every window, empty or not, and its
     level is drawn independently of content. No per-window normalisation.
-  * Each event's level is set by its own SNR:
-        SNR = mean power over the event region / mean power of the background
+  * Each event's level is set by its own SNR, measured in the bowel sound
+    band (80-2000 Hz) so that low-frequency rumble does not count as noise:
+        SNR = in-band mean power over the event region
+              / in-band mean power of the background
+  * Levels follow the Kaggle bowel sound dataset (v1.1): most background
+    power is rumble below 20 Hz, and the in-band SNR is spread around 6 dB.
   * Proportions: realistic SB-dominated mix, with a FLOOR for rare types
     (option b). Rare types are oversampled; report this.
   * Split 70/15/15, stratified by the rarest type in each window.
@@ -30,11 +34,11 @@ from dataclasses import dataclass, asdict, field
 
 import numpy as np
 import soundfile as sf
-from scipy.signal import butter, sosfilt
+from scipy.signal import butter, sosfilt, sosfiltfilt
 
 from bowel_sound_model_3 import (MODEL_VERSION, SynthConfig, generate_clip)
 
-BUILDER_VERSION = "1.0"
+BUILDER_VERSION = "1.1"
 
 
 @dataclass
@@ -51,12 +55,20 @@ class BuildConfig:
     min_gap: float = 0.010            # minimum silence between events (s)
     edge_margin: float = 0.005        # events stay inside the window
 
-    # levels (placeholders until the Kaggle SNR estimate exists)
-    bg_dbfs_range: tuple = (-42.0, -32.0)   # background RMS, dBFS
-    snr_db_range: tuple = (-3.0, 20.0)      # per-event SNR
+    # levels, measured on the Kaggle dataset (in-band event SNR there:
+    # 5% / 25% / 50% / 75% / 95% = -9 / 1 / 6.5 / 13 / 26 dB)
+    bg_dbfs_range: tuple = (-42.0, -32.0)   # background RMS, dBFS (full band, rumble included)
+    snr_band: tuple = (80.0, 2000.0)        # band the SNR is measured in (Hz)
+    snr_db_range: tuple = (-14.0, 33.0)     # per-event in-band SNR, triangular over this range
+    snr_db_mode: float = 3.0                # ... peaking here; None = uniform
     peak_limit: float = 0.98                # events are turned down if the mix would clip
 
-    # background components: level (dB) relative to the coloured-noise bed
+    # Rumble below ~20 Hz, in dB above all other background components
+    # together. In Kaggle recordings without bowel sounds the 80-2000 Hz band
+    # holds a median of -26 dB of the background power (5-95%: -37 to -4 dB).
+    rumble_db_range: tuple = (8.0, 35.0)
+
+    # other background components: level (dB) relative to the coloured-noise bed
     heart_db_range: tuple = (-10.0, 6.0)
     breath_db_range: tuple = (-15.0, 0.0)
     p_transient: float = 0.35               # chance of movement/rub transients in a window
@@ -66,7 +78,7 @@ class BuildConfig:
 
 
 # ---------------------------------------------------------------------
-# Background noise (synthetic, v1)
+# Background noise (synthetic, v1.1)
 # ---------------------------------------------------------------------
 def _unit(x):
     r = np.sqrt(np.mean(x ** 2))
@@ -81,6 +93,22 @@ def colored_noise(n, fs, alpha, rng):
     X *= f ** (-alpha / 2)
     X[f > 8000] *= 0.1                    # mild sensor roll-off
     return _unit(np.fft.irfft(X, n))
+
+
+def rumble(n, fs, rng, corner=15.0, slope=5.0):
+    """Sensor / body rumble: noise that is flat up to `corner` Hz and falls
+    as f^-slope (power) above it, as in the Kaggle recordings."""
+    X = np.fft.rfft(rng.standard_normal(n))
+    f = np.fft.rfftfreq(n, 1 / fs)
+    X *= np.maximum(f / corner, 1.0) ** (-slope / 2)
+    X[0] = 0.0
+    return _unit(np.fft.irfft(X, n))
+
+
+def band_power(x, fs, band, n_samples=None):
+    """Mean power of x within band (Hz), over its first n_samples (default: all)."""
+    sos = butter(4, band, btype="band", fs=fs, output="sos")
+    return np.mean(sosfiltfilt(sos, x)[:n_samples] ** 2)
 
 
 def heartbeat(n, fs, rng):
@@ -144,9 +172,11 @@ def make_background(n, fs, cfg, rng):
         g["transient"] = rng.uniform(*cfg.transient_db_range)
         parts["transient"] = transients(n, fs, rng)
     bg = sum(parts[k] * 10 ** (g[k] / 20) for k in parts)
+    rumble_db = rng.uniform(*cfg.rumble_db_range)
+    bg = _unit(bg) + rumble(n, fs, rng) * 10 ** (rumble_db / 20)
     bg_dbfs = rng.uniform(*cfg.bg_dbfs_range)
     bg = _unit(bg) * 10 ** (bg_dbfs / 20)
-    info = {"bg_dbfs": bg_dbfs, "noise_alpha": alpha, "heart_db": g["heart"],
+    info = {"bg_dbfs": bg_dbfs, "rumble_db": rumble_db, "noise_alpha": alpha, "heart_db": g["heart"],
             "breath_db": g["breath"], "transient_db": g.get("transient", np.nan),
             "has_transient": has_tr}
     return bg, info
@@ -163,6 +193,14 @@ def make_event(cls, seed, synth_cfg, fs):
     i0 = int(round(m["event_onset"] * fs))
     i1 = min(len(x), int(round((m["event_offset"] + 2 * m["Td"]) * fs)))
     return x[i0:i1], m["event_duration"], m
+
+
+def draw_snr(cfg, rng):
+    """Per-event in-band SNR (dB): triangular around snr_db_mode, or uniform."""
+    lo, hi = cfg.snr_db_range
+    if cfg.snr_db_mode is None:
+        return rng.uniform(lo, hi)
+    return rng.triangular(lo, min(max(cfg.snr_db_mode, lo), hi), hi)
 
 
 def place(intervals, dur, seg_len, n, fs, cfg, rng, tries=60):
@@ -233,7 +271,7 @@ def build(out_dir, cfg=None, synth_cfg=None, limit=None):
         wid = f"bs_{w:05d}"
         wrng = np.random.default_rng([cfg.seed, w])
         bg, ninfo = make_background(n, fs, cfg, wrng)
-        p_bg = np.mean(bg ** 2)
+        p_bg = band_power(bg, fs, cfg.snr_band)
 
         clean = np.zeros(n)
         intervals, events = [], []
@@ -243,9 +281,9 @@ def build(out_dir, cfg=None, synth_cfg=None, limit=None):
             s = place(intervals, dur, len(seg), n, fs, cfg, wrng)
             if s is None:
                 continue                         # no room: drop (only SBs in practice)
-            snr = wrng.uniform(*cfg.snr_db_range)
-            ann = seg[: int(round(dur * fs))]
-            gain = np.sqrt(p_bg * 10 ** (snr / 10) / np.mean(ann ** 2))
+            snr = draw_snr(cfg, wrng)
+            p_event = band_power(seg, fs, cfg.snr_band, n_samples=int(round(dur * fs)))
+            gain = np.sqrt(p_bg * 10 ** (snr / 10) / p_event)
             i0 = int(round(s * fs))
             clean[i0:i0 + len(seg)] += gain * seg
             intervals.append((s, s + dur))
@@ -292,8 +330,9 @@ def build(out_dir, cfg=None, synth_cfg=None, limit=None):
     with open(os.path.join(out_dir, "config.json"), "w") as f:
         json.dump({"builder_version": BUILDER_VERSION, "model_version": MODEL_VERSION,
                    "build_config": asdict(cfg), "synth_config": asdict(synth_cfg),
-                   "snr_definition": "event-region mean power / background mean power",
-                   "noise": "synthetic v1: coloured noise + heartbeat + breathing + transients"},
+                   "snr_definition": "event-region mean power / background mean power, "
+                                     "both within snr_band",
+                   "noise": "synthetic v1.1: rumble + coloured noise + heartbeat + breathing + transients"},
                   f, indent=2, default=str)
     return clip_rows, event_rows
 

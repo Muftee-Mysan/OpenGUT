@@ -7,3 +7,4 @@ output_v3/
 __pycache__/
 *.pyc
 .ipynb_checkpoints/
+bs_synth_v1

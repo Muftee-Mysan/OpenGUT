@@ -124,6 +124,7 @@ start,end,category
 | `n_events`, `n_SB`, `n_MB`, `n_CRS`, `n_HS` | Event counts |
 | `n_dropped` | Planned events that did not fit in the window |
 | `bg_dbfs` | Background RMS level (dBFS) |
+| `rumble_db` | Rumble level (dB) above the rest of the background |
 | `noise_alpha` | Coloured-noise slope (1 = pink, 2 = brown) |
 | `heart_db`, `breath_db`, `transient_db` | Component levels relative to the noise bed |
 | `has_transient` | Whether movement/rubbing transients are present |
@@ -180,23 +181,25 @@ Everything that is *not* part of a type's definition (burst frequency 270–700 
 - **HS uses low interval jitter (0.5–4%).** The harmonic bands of HS appear at multiples of the click repetition rate, which requires a near-periodic, phase-locked click train.
 - **Small extensions:** frequency jitter, drift and chirp, and a weak broadband component, to make bursts less idealised.
 
-### The dataset builder (`build_dataset.py`, v1.0)
+### The dataset builder (`build_dataset.py`, v1.1)
 
 For each window:
 
-1. Generate a 2 s **background** (synthetic in v1): coloured noise, heartbeat thumps (S1/S2 at 50–100 bpm, 30–120 Hz), breathing (band-limited noise modulated over 3–5 s), and occasional movement or rubbing transients. Transients are never labelled, so they act as hard negatives for a detector.
+1. Generate a 2 s **background** (synthetic in v1): rumble below about 20 Hz, which carries most of the background power as in real recordings, plus coloured noise, heartbeat thumps (S1/S2 at 50–100 bpm, 30–120 Hz), breathing (band-limited noise modulated over 3–5 s), and occasional movement or rubbing transients. Transients are never labelled, so they act as hard negatives for a detector.
 2. Decide the window's events: 20% of windows are empty; 300 windows hold one rare event (MB, CRS or HS) plus Poisson(4) SBs; the rest hold 1 + Poisson(4) SBs.
 3. Generate each event with model v3.0 and place it at a random time without overlapping others (min gap 10 ms). Long events are placed first.
-4. Set each event's level from its own **SNR**, drawn from −3 to 20 dB:
+4. Set each event's level from its own **SNR**, drawn from a triangular distribution over −14 to 33 dB that peaks at 3 dB (median about 6.5 dB):
 
-   SNR = mean power over the event region / mean power of the background
+   SNR = mean power over the event region / mean power of the background, both within 80–2000 Hz
+
+   The SNR is measured in the bowel sound band so that the rumble, which a detector filters out, does not count as noise.
 
 5. Write the mix, clean and noise WAVs and the label CSV.
 
 Two rules keep the noise from giving away the labels:
 
 - The background is generated the same way for every window, and its level is drawn independently of the window's content.
-- Windows are **not** normalised individually (that would make the noise in empty windows louder). If a mix would clip, only the events are turned down; this affected 4 of 1500 windows.
+- Windows are **not** normalised individually (that would make the noise in empty windows louder). If a mix would clip, only the events are turned down.
 
 ---
 
@@ -219,8 +222,11 @@ Main `BuildConfig` fields:
 | `empty_frac` | 0.20 | Share of windows with no bowel sound |
 | `sb_lambda` | 4.0 | Mean of the Poisson number of extra SBs per window |
 | `rare_floor` | 100 each | Number of MB, CRS and HS events |
-| `snr_db_range` | (−3, 20) | Per-event SNR range |
-| `bg_dbfs_range` | (−42, −32) | Background RMS level range |
+| `snr_db_range` | (−14, 33) | Per-event SNR range |
+| `snr_db_mode` | 3.0 | Peak of the triangular SNR distribution; `None` draws uniformly |
+| `snr_band` | (80, 2000) | Band the SNR is measured in (Hz) |
+| `bg_dbfs_range` | (−42, −32) | Background RMS level range (full band, rumble included) |
+| `rumble_db_range` | (8, 35) | Rumble level above the rest of the background |
 | `p_transient` | 0.35 | Chance that a window contains movement transients |
 
 Model settings are in `SynthConfig` in `bowel_sound_model_3.py` (frequency range, burst duration, jitter ranges, and so on).
@@ -239,7 +245,7 @@ Generated datasets are large; keep them out of git (see `.gitignore`) and share 
 
 ## Limitations and planned work
 
-- **Placeholder values.** The empty-window fraction, SNR range and events-per-window distribution are estimates. They should be measured from real recordings (planned: from the Kaggle bowel sound dataset).
+- **Placeholder values.** The empty-window fraction and events-per-window distribution are estimates. The SNR distribution and the rumble level were set from the Kaggle bowel sound dataset in v1.1 (in-band event SNR there: 5% / 50% / 95% = −9 / 6.5 / 26 dB; the 80–2000 Hz band holds a median of −26 dB of the background power).
 - **Synthetic noise only (v1).** v2 will replace the background with real noise taken from the gaps between annotated events in the Kaggle dataset, keeping the same file format.
 - **Clean bursts are more tonal than real bowel sounds**, and each event in a window gets its own frequency, whereas sounds from one person tend to share a similar frequency.
 - **Events never cross the window edge**, unlike real fixed windows cut from long recordings.

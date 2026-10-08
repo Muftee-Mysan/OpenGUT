@@ -52,6 +52,13 @@ def export(model_dir):
     # some of their defaults are read at import time.
     synth_settings.use_model_dir(model_dir)
     synth_settings.use_data2()
+    convert_and_score()
+
+
+def convert_and_score(after_imports=None):
+    """Export and score the model in settings.MODEL_DIR, using the clip cache
+    FISC-net-SP currently points at. after_imports(scoring), if given, runs
+    once FISC-net-SP's scoring module can safely be imported."""
     if not os.path.isfile(settings.KERAS_MODEL):
         raise FileNotFoundError(f"{settings.KERAS_MODEL} not found. Train that model first.")
 
@@ -76,6 +83,8 @@ def export(model_dir):
     # and TensorFlow Model Optimization are both imported.
     import scoring
     from train import load_clips
+    if after_imports:
+        after_imports(scoring)
 
     # The same quantization (same calibration clips), with int8 input / output.
     clips = scoring.standardize(load_clips()["train"][0], stats)

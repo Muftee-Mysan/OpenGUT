@@ -24,6 +24,8 @@ Models/BS-SED-UNet/models*/
 Models/BS-SED-UNet/results/
 Models/FISC-net-SP/models/
 Models/FISC-net-SP-synth/data/
+Models/FISC-net-SP-device/data/
+Models/FISC-net-SP-device/models*/
 Models/FISC-net-SP-synth/models*/
 Models/Celik et al./cwt10ms_new2010_dp4/
 Models/Celik et al./cwt10ms_new2010_dp4_FRchanged/

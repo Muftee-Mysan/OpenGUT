@@ -27,6 +27,9 @@ Models/FISC-net-SP-synth/data/
 Models/FISC-net-SP-synth/models*/
 Models/Celik et al./cwt10ms_new2010_dp4/
 Models/Celik et al./cwt10ms_new2010_dp4_FRchanged/
+Models/EffUNet/data/
+Models/EffUNet/models*/
+Models/EffUNet/pretrained/
 
 # OS/editor junk
 .DS_Store

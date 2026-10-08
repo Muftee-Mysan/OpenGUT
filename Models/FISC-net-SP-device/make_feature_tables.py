@@ -40,10 +40,13 @@ def _floats(values, per_line=6):
     return ",\n".join("    " + ", ".join(values[i:i + per_line]) for i in range(0, len(values), per_line))
 
 
-def write_tables(stats, input_scale, input_zero_point, path=TABLES_FILE):
+def write_tables(stats, input_scale, input_zero_point, path=TABLES_FILE, clip_frames=settings.N_FRAMES):
+    """clip_frames is the model's input length; a new input is made every
+    background update (1 s), so 200 gives 2 s clips with 50% overlap and
+    100 gives 1 s clips without overlap."""
     block = int(round(device_settings.FLOOR_UPDATE_SEC / sed.FRAME_DURATION))
-    if block != sed.CLIP_HOP_LENGTH // sed.HOP_LENGTH or settings.N_FRAMES != 2 * block:
-        raise ValueError("bs_features.c assumes 2 s clips, 50% overlap and a background update every clip hop")
+    if clip_frames % block:
+        raise ValueError("bs_features.c needs a model input of whole background-update periods")
 
     sos = device_features._SOS                   # rows: b0 b1 b2 a0=1 a1 a2
     mel = features._MEL_FILTERS                  # (N_MELS, N_FFT / 2 + 1)
@@ -65,7 +68,7 @@ def write_tables(stats, input_scale, input_zero_point, path=TABLES_FILE):
         f"#define BSF_N_MELS {sed.N_MELS}",
         f"#define BSF_MEL_BINS {mel_bins}            /* FFT bins the Mel bands use */",
         f"#define BSF_LOG_EPS {_float(sed.LOG_EPS)}",
-        f"#define BSF_CLIP_FRAMES {settings.N_FRAMES}         /* model input: 2 s */",
+        f"#define BSF_CLIP_FRAMES {clip_frames}         /* model input: {clip_frames * sed.FRAME_DURATION:g} s */",
         f"#define BSF_BLOCK_FRAMES {block}        /* new input and background update every 1 s */",
         f"#define BSF_FLOOR_FRAMES {int(round(device_settings.FLOOR_WINDOW_SEC / sed.FRAME_DURATION))}",
         f"#define BSF_FLOOR_PERCENTILE {_float(device_settings.FLOOR_PERCENTILE)}",

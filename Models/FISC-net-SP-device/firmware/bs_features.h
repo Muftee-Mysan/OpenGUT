@@ -15,7 +15,7 @@
  * make_feature_tables.py from the Python settings and the trained model;
  * check_c_features.py compares this code with the Python features.
  *
- * Memory: about 30 KB of state (bsf_state_t) plus 12 KB of work buffers.
+ * Memory: about 33 KB of state (bsf_state_t) plus 14 KB of work buffers.
  * Plain C99 and single-precision floats; needs libm (log10f, cosf, sinf,
  * lrintf). No heap.
  */

@@ -39,16 +39,21 @@ the model.
 2. On the Dashboard, choose **Upload your model**.
 3. Upload `ei_fiscnet_sp_int8_full.tflite`.
 4. Set **Model input** to **Other** and **Model output** to **Freeform**.
-5. Click **Save model**.
+5. Click **Save model** and wait for its job to finish. The dot next to
+   **Upload model** in the sidebar turns green; until it does, the
+   Deployment page reports that the impulse is not fully trained.
 
-The page should show no "unquantized" warning, and an estimate of about
-350 ms for the nRF5340.
+The page should show no "unquantized" warning. With the engine set to
+**TensorFlow Lite**, its estimate for the nRF5340 DK is 377 ms, 232 KB
+of RAM and 57 KB of flash for the model alone.
 
 ### 2. Download the model as a C++ library
 
 1. Open **Deployment** in the project.
 2. Choose **C++ library**.
-3. Keep the quantized (int8) model and the **EON Compiler**.
+3. Keep the quantized (int8) model. As the engine, select
+   **TensorFlow Lite**: the EON Compiler is not offered for uploaded
+   models on a free account.
 4. Click **Build** and unzip the download.
 
 The zip contains three folders: `edge-impulse-sdk`, `model-parameters`
@@ -100,7 +105,7 @@ then every few seconds, it prints:
 
 ```
 FISC-Net-SP whole-system benchmark
-features: 120 ms per second of audio | model: 350 ms per inference (SDK: 350 ms) | total: 470 ms per second of audio
+features: 120 ms per second of audio | model: 377 ms per inference (SDK: 377 ms) | total: 497 ms per second of audio
     first outputs: 0.012 0.008 0.016 0.020
 ```
 
@@ -137,10 +142,10 @@ Please send:
 |---|---|
 | Build error mentioning `freeform` or `ei_set_freeform_output` | The Edge Impulse library version differs from the one the benchmark was written against. Send the full error. |
 | Build error: `bs_feature_tables.h` not found | The three feature files are not all in `src/`. |
-| Link error: RAM overflow | The model needs about 194 KB of working memory and the feature code about 42 KB. Send the memory summary. |
+| Link error: RAM overflow | The model needs about 232 KB of working memory and the feature code about 47 KB. Send the memory summary. |
 | Prints `Model input is ... values, the feature code makes ...` | The model in Edge Impulse is not the one that matches `bs_feature_tables.h`. |
 | Prints `run_classifier returned:` with a non-zero number, or resets | Usually not enough stack or heap. In `prj.conf`, raise `CONFIG_MAIN_STACK_SIZE` to `16384`; if it still fails, add `CONFIG_HEAP_MEM_POOL_SIZE=262144`. |
-| `model` is near 700 ms, not 350 ms | The processor is running at 64 MHz, not 128 MHz. Note it in your report; the result is still useful. |
+| `model` is near 750 ms, not 377 ms | The processor is running at 64 MHz, not 128 MHz. Note it in your report; the result is still useful. |
 | No serial output | Check the port and 115200 baud, then press the board's reset button. |
 
 For any error not listed, send the complete build or serial output.
@@ -159,7 +164,7 @@ The detector works in two stages:
 - **The model** returns one bowel-sound probability for each of those
   200 frames.
 
-Edge Impulse only knows about the second stage, so its 350 ms estimate
+Edge Impulse only knows about the second stage, so its 377 ms estimate
 leaves out the feature extraction. This test measures both on the board.
 
 Not covered by this test: the microphone driver, converting the

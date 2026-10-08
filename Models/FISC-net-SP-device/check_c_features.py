@@ -17,6 +17,7 @@ Usage (from this folder, in the FISC-net TensorFlow environment):
 
 import argparse
 import os
+import shutil
 import subprocess
 import tempfile
 
@@ -30,24 +31,29 @@ import settings
 from settings import sed
 
 FIRMWARE_DIR = os.path.join(device_settings.HERE, "firmware")
+BLOCK_FRAMES = int(round(device_settings.FLOOR_UPDATE_SEC / sed.FRAME_DURATION))   # frames per second
 
 
-def run_c(pcm, work_dir):
-    """[(logmel (100, 40), background level, model input (200, 40))] per full second."""
+def run_c(pcm, work_dir, tables_path, clip_frames):
+    """[(logmel (100, 40), background level, model input (clip_frames, 40))] per full second."""
     exe, pcm_path, out_path = (os.path.join(work_dir, n) for n in ("test_host", "input.pcm", "output.bin"))
+    # Built from copies, so that the C code picks up the given tables header.
+    for name in ("bs_features.c", "bs_features.h", "test_host.c"):
+        shutil.copy(os.path.join(FIRMWARE_DIR, name), work_dir)
+    shutil.copy(tables_path, os.path.join(work_dir, "bs_feature_tables.h"))
     subprocess.run(["gcc", "-O2", "-std=c99", "-Wall", "-Wextra", "-o", exe,
-                    os.path.join(FIRMWARE_DIR, "bs_features.c"), os.path.join(FIRMWARE_DIR, "test_host.c"), "-lm"],
+                    os.path.join(work_dir, "bs_features.c"), os.path.join(work_dir, "test_host.c"), "-lm"],
                    check=True)
     pcm.tofile(pcm_path)
     subprocess.run([exe, pcm_path, out_path], check=True)
 
-    block = settings.N_FRAMES // 2
-    record = np.dtype([("logmel", np.float32, (block, settings.N_MELS)), ("floor", np.float32),
-                       ("clip", np.int8, (settings.N_FRAMES, settings.N_MELS))])
+    record = np.dtype([("logmel", np.float32, (BLOCK_FRAMES, settings.N_MELS)), ("floor", np.float32),
+                       ("clip", np.int8, (clip_frames, settings.N_MELS))])
     return np.fromfile(out_path, dtype=record)
 
 
-def compare(stats, input_scale, input_zero_point, seconds=60.0, recording="record_080524001_1"):
+def compare(stats, input_scale, input_zero_point, seconds=60.0, recording="record_080524001_1",
+            tables_path=make_feature_tables.TABLES_FILE, clip_frames=settings.N_FRAMES):
     """Print the largest differences; returns True if the model inputs agree within 1 step."""
     y, _ = librosa.load(os.path.join(device_settings.DATA2_ROOT, f"{recording}.wav"), sr=sed.SAMPLE_RATE,
                         mono=True, duration=seconds)
@@ -59,16 +65,16 @@ def compare(stats, input_scale, input_zero_point, seconds=60.0, recording="recor
                         -128, 127).astype(np.int8)
 
     with tempfile.TemporaryDirectory() as work_dir:
-        c_out = run_c(pcm, work_dir)
+        c_out = run_c(pcm, work_dir, tables_path, clip_frames)
 
-    block = settings.N_FRAMES // 2
+    block, blocks_per_clip = BLOCK_FRAMES, clip_frames // BLOCK_FRAMES
     logmel_diff, floor_diff, input_diff = [], [], []
     for k, row in enumerate(c_out):
         frames = slice(k * block, (k + 1) * block)
         logmel_diff.append(np.abs(row["logmel"] - logmel[frames]).max())
         floor_diff.append(abs(row["floor"] - (logmel[frames] - normalized[frames]).mean()))
-        if k >= 1:      # the first model input is ready after the second second
-            expected = quantized[(k - 1) * block:(k + 1) * block].astype(np.int16)
+        if k >= blocks_per_clip - 1:      # the first model input is ready once a whole clip is captured
+            expected = quantized[(k + 1 - blocks_per_clip) * block:(k + 1) * block].astype(np.int16)
             input_diff.append(np.abs(row["clip"].astype(np.int16) - expected))
     input_diff = np.stack(input_diff)
 

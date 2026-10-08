@@ -22,7 +22,8 @@ Outputs in models_floor_1s/:
     comparison.csv                      2 s model against the 1 s float and int8 models
 and firmware/nrf52840_benchmark/bs_feature_tables.h, the feature-code
 constants for this model, which is then checked against Python as
-check_c_features.py does.
+check_c_features.py does. The shared feature code and benchmark program
+are copied next to it, so that folder holds everything to build.
 
 Model interface: input (1, 100, 40, 1), output (1, 100, 1); in Edge
 Impulse, input type "Other" and output type "Freeform".
@@ -34,6 +35,7 @@ Usage (from this folder, in the FISC-net TensorFlow environment):
 import json
 import logging
 import os
+import shutil
 
 import numpy as np
 import pandas as pd
@@ -177,6 +179,9 @@ def export(out_dir=OUT_DIR, tables_path=TABLES_FILE):
     log.info("Accuracy (also in %s):\n%s", os.path.join(out_dir, "comparison.csv"), comparison.T.to_string())
 
     make_feature_tables.write_tables(stats, float(input_scale), int(input_zero_point), tables_path, CLIP_FRAMES)
+    firmware_dir = check_c_features.FIRMWARE_DIR
+    for source in ("bs_features.c", "bs_features.h", os.path.join("zephyr_benchmark", "main.cpp")):
+        shutil.copy(os.path.join(firmware_dir, source), os.path.dirname(tables_path))
     log.info("Wrote %s; checking the C feature code with it:", tables_path)
     return check_c_features.compare(stats, float(input_scale), int(input_zero_point), tables_path=tables_path,
                                     clip_frames=CLIP_FRAMES)

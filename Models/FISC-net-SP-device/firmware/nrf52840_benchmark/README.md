@@ -16,9 +16,10 @@ per second of audio.
 feature code is tested on a PC against the Python version, and the
 model's accuracy is measured (see [Accuracy](#accuracy-of-the-1-s-model)).
 
-**Do not mix files with the nRF5340 setup.** The model file and
-`bs_feature_tables.h` in this folder belong together and differ from the
-nRF5340 ones. `bs_features.c`, `bs_features.h` and `main.cpp` are shared.
+Everything for this test except the model is in this folder. **Do not
+mix it with the nRF5340 setup:** the model file and `bs_feature_tables.h`
+here belong together and differ from the nRF5340 ones. `bs_features.c`,
+`bs_features.h` and `main.cpp` are copies of the shared files.
 
 ## What you need
 
@@ -28,9 +29,8 @@ nRF5340 ones. `bs_features.c`, `bs_features.h` and `main.cpp` are shared.
 | nRF Connect SDK | Installed and able to build and flash a sample |
 | Edge Impulse account | Free |
 | The model file | `ei_fiscnet_sp_1s_int8_full.tflite`. Not in git; ask for it |
-| Feature-code constants | `bs_feature_tables.h` in **this** folder |
-| Feature code | `bs_features.c`, `bs_features.h` in the folder above |
-| Benchmark program | `main.cpp` in `../zephyr_benchmark` |
+| Feature code and its constants | `bs_features.c`, `bs_features.h`, `bs_feature_tables.h` in this folder |
+| Benchmark program | `main.cpp` in this folder |
 
 ## Steps
 
@@ -68,9 +68,8 @@ Copy these into it:
 | Copy | To |
 |---|---|
 | `edge-impulse-sdk`, `model-parameters`, `tflite-model` from the zip | the project root |
-| `bs_feature_tables.h` from **this** folder | `src/` |
-| `bs_features.c`, `bs_features.h` from the folder above | `src/` |
-| `main.cpp` from `../zephyr_benchmark` | `src/main.cpp`, replacing the one that is there |
+| `bs_features.c`, `bs_features.h`, `bs_feature_tables.h` from this folder | `src/` |
+| `main.cpp` from this folder | `src/main.cpp`, replacing the one that is there |
 
 ### 4. Edit one line
 
@@ -133,7 +132,7 @@ generated noise, so the values are not detections.
 
 | Problem | What to try |
 |---|---|
-| Prints `Model input is ... values, the feature code makes ...` | Files from the two setups are mixed. This setup is 4000 values: the 1 s model with the `bs_feature_tables.h` from this folder. |
+| Prints `Model input is ... values, the feature code makes ...` | Files from the two setups are mixed. This setup is 4000 values: the 1 s model with the files from this folder. |
 | Link error: RAM overflow | Send the memory summary. The board has 256 KB; the model needs about 120 KB (Edge Impulse's estimate, TensorFlow Lite engine), the feature code about 43 KB, and Edge Impulse's library a further 16 KB for the model input. |
 | Prints `run_classifier returned:` with a non-zero number, or resets | Usually not enough stack or heap. In `prj.conf`, raise `CONFIG_MAIN_STACK_SIZE` to `16384`; if it still fails, add `CONFIG_HEAP_MEM_POOL_SIZE=131072`. |
 | Build error mentioning `freeform` or `ei_set_freeform_output` | The Edge Impulse library version differs from the one the benchmark was written against. Send the full error. |
@@ -171,7 +170,9 @@ regenerates them into `models_floor_1s/comparison.csv`.
 ## Regenerating the files
 
 The model, the constants header in this folder and the accuracy table
-are all produced by one script, from the trained model in `models_floor/`:
+are all produced by one script, from the trained model in `models_floor/`.
+It also refreshes this folder's copies of `bs_features.c`,
+`bs_features.h` and `main.cpp`:
 
 ```bash
 cd Models/FISC-net-SP-device

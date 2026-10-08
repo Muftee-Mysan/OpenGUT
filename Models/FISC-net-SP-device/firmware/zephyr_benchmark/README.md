@@ -21,12 +21,14 @@ fails, see [If something goes wrong](#if-something-goes-wrong).
 | nRF Connect SDK | Installed and able to build and flash a sample |
 | Edge Impulse account | Free; only needed if you do step 1 yourself |
 | The model file | `ei_fiscnet_sp_int8_full.tflite`. It is not in git; ask for it, or for access to the Edge Impulse project |
-| The feature code | `bs_features.c`, `bs_features.h`, `bs_feature_tables.h` in the folder above this one |
+| The feature code and its constants | `bs_features.c`, `bs_features.h`, `bs_feature_tables.h` in this folder |
 | The benchmark | `main.cpp` in this folder |
 
-The model file and `bs_feature_tables.h` belong together: the header
-holds constants taken from that exact model. Use the pair you were given
-and do not mix versions.
+Everything for this test except the model is in this folder. The model
+file and `bs_feature_tables.h` belong together: the header holds
+constants taken from that exact model. Do not mix them with the nRF52840
+setup in [`../nrf52840_benchmark`](../nrf52840_benchmark/README.md),
+which uses a different model and header.
 
 ## Steps
 
@@ -71,7 +73,7 @@ Copy these into it:
 | Copy | To |
 |---|---|
 | `edge-impulse-sdk`, `model-parameters`, `tflite-model` from the zip | the project root |
-| `bs_features.c`, `bs_features.h`, `bs_feature_tables.h` | `src/` |
+| `bs_features.c`, `bs_features.h`, `bs_feature_tables.h` from this folder | `src/` |
 | `main.cpp` from this folder | `src/main.cpp`, replacing the one that is there |
 
 ### 4. Edit one line
@@ -143,7 +145,7 @@ Please send:
 | Build error mentioning `freeform` or `ei_set_freeform_output` | The Edge Impulse library version differs from the one the benchmark was written against. Send the full error. |
 | Build error: `bs_feature_tables.h` not found | The three feature files are not all in `src/`. |
 | Link error: RAM overflow | The model needs about 232 KB of working memory and the feature code about 47 KB. Send the memory summary. |
-| Prints `Model input is ... values, the feature code makes ...` | The model in Edge Impulse is not the one that matches `bs_feature_tables.h`. |
+| Prints `Model input is ... values, the feature code makes ...` | The model in Edge Impulse is not the one that matches `bs_feature_tables.h`. This setup is 8000 values: the 2 s model with the files from this folder. |
 | Prints `run_classifier returned:` with a non-zero number, or resets | Usually not enough stack or heap. In `prj.conf`, raise `CONFIG_MAIN_STACK_SIZE` to `16384`; if it still fails, add `CONFIG_HEAP_MEM_POOL_SIZE=262144`. |
 | `model` is near 750 ms, not 377 ms | The processor is running at 64 MHz, not 128 MHz. Note it in your report; the result is still useful. |
 | No serial output | Check the port and 115200 baud, then press the board's reset button. |

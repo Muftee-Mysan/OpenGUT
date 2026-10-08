@@ -8,7 +8,9 @@ and from the trained "floor" model, so the two cannot drift apart.
     z-score mean and std        models_floor/norm_stats.npz
     input scale and zero point  models_floor/ei_fiscnet_sp_int8_full.tflite
 
-Rerun it after retraining or re-exporting the model.
+Rerun it after retraining or re-exporting the model. The header and the
+feature code are also copied into firmware/zephyr_benchmark/, so that
+folder holds everything to build the nRF5340 benchmark.
 
 Usage (from this folder, in the FISC-net TensorFlow environment):
     ../FISC-net/fisc-net/bin/python export_device.py          # first
@@ -16,6 +18,7 @@ Usage (from this folder, in the FISC-net TensorFlow environment):
 """
 
 import os
+import shutil
 
 import numpy as np
 
@@ -26,6 +29,7 @@ from settings import sed
 import features                      # BS-SED-UNet/features.py
 
 TABLES_FILE = os.path.join(device_settings.HERE, "firmware", "bs_feature_tables.h")
+BENCHMARK_DIR = os.path.join(device_settings.HERE, "firmware", "zephyr_benchmark")
 TFLITE_NAME = "ei_fiscnet_sp_int8_full.tflite"
 
 
@@ -106,5 +110,12 @@ def model_constants():
     return stats, float(scale), int(zero_point)
 
 
+def refresh_benchmark_folder():
+    """Copy the feature code and the tables header next to the nRF5340 benchmark."""
+    for name in ("bs_features.c", "bs_features.h", os.path.basename(TABLES_FILE)):
+        shutil.copy(os.path.join(os.path.dirname(TABLES_FILE), name), BENCHMARK_DIR)
+
+
 if __name__ == "__main__":
     print("Wrote", write_tables(*model_constants()))
+    refresh_benchmark_folder()

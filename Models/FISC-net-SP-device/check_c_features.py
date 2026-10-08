@@ -94,4 +94,5 @@ if __name__ == "__main__":
     args = parser.parse_args()
     stats, scale, zero_point = make_feature_tables.model_constants()
     make_feature_tables.write_tables(stats, scale, zero_point)
+    make_feature_tables.refresh_benchmark_folder()
     raise SystemExit(0 if compare(stats, scale, zero_point, args.seconds) else 1)

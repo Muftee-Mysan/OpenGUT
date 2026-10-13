@@ -31,3 +31,17 @@ __pycache__/
 
 # Editor/local settings
 .vscode/
+
+# Altium auto-generated files (history, logs, previews, outputs)
+History/
+__Previews/
+Project Logs for */
+Project Outputs for */
+*.PrjPcbStructure
+*.SchDocPreview
+*.PcbDocPreview
+
+# Signing keys: never publish
+*.jks
+*.keystore
+key.properties

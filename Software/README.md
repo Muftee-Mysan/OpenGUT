@@ -25,9 +25,10 @@ pyenv install 3.12.13
 
 1. Clone this project
 ```bash
-git clone https://github.com/OpenGUT/OpenGUT
+git clone --recursive https://github.com/Muftee-Mysan/OpenGUT.git
 cd OpenGUT/Software
-git submodule init && git submodule update
+# already cloned without --recursive? fetch AudioSep with:
+git submodule update --init
 ```
 
 2. Install dependencies:

@@ -251,8 +251,8 @@ DEVICE_CONFIG_LABEL_SAMPLING_RATE = "Sampling Rate"
 DEVICE_CONFIG_SAMPLING_RATES = [2000, 4000, 8000, 16000]
 
 DEVICE_CONFIG_LABEL_MICROPHONES = "Microphones"
-DEVICE_CONFIG_MIC_FRONT_ONLY = "Front Only (Ambient, Mono)"
-DEVICE_CONFIG_MIC_BACK_ONLY = "Back Only (Gastrointestinal, Mono)"
+DEVICE_CONFIG_MIC_FRONT_ONLY = "Ambient Mic Only (Mono)"
+DEVICE_CONFIG_MIC_BACK_ONLY = "Body Mic Only (Gastrointestinal, Mono)"
 DEVICE_CONFIG_MIC_BOTH = "Both (Stereo)"
 
 DEVICE_CONFIG_LABEL_DURATION = "Recording Duration (hh:mm:ss)"

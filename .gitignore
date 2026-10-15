@@ -32,6 +32,7 @@ Models/Celik et al./cwt10ms_new2010_dp4_FRchanged/
 Models/EffUNet/data/
 Models/EffUNet/models*/
 Models/EffUNet/pretrained/
+Models/FISC-net-SP-device/collected_data/
 
 # OS/editor junk
 .DS_Store

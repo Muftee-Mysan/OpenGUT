@@ -1,0 +1,72 @@
+diff -u orig/src/ble.c fw/src/ble.c
+--- orig/src/ble.c	2026-10-19 14:33:16.518212189 +0800
++++ fw/src/ble.c	2026-10-19 14:33:33.995652097 +0800
+@@ -467,6 +467,15 @@
+             break;
+         }
+ 
++        /*
++         * Packets are a fixed size (the I2S block matches it), so the link must
++         * carry one whole packet per write: refuse below that instead of playing gaps.
++         */
++        if (mtu_frames < PHONE_STREAM_MAX_FRAMES) {
++            ret = -EMSGSIZE;
++            break;
++        }
++
+         /* Open the queue first so packets sent right after the reply are kept. */
+         Phone_Stream_Prepare();
+         ret = Remote_Post(REMOTE_START_PHONE_STREAM, 0U);
+@@ -475,7 +484,7 @@
+         }
+ 
+         sys_put_le16(PHONE_STREAM_QUEUE_DEPTH, &reply[0]);
+-        sys_put_le16(MIN(mtu_frames, PHONE_STREAM_MAX_FRAMES), &reply[2]);
++        sys_put_le16(PHONE_STREAM_MAX_FRAMES, &reply[2]);
+         respond(conn, opcode, request_id, BLE_RESULT_OK, reply, sizeof(reply));
+         Ble_Notify_Status();
+         return;
+@@ -657,8 +666,9 @@
+     }
+ 
+     /*
+-     * Ask for the fast 2M PHY, full-size link packets and a 247-byte MTU, so a
+-     * stream packet carries 60 frames whichever app connects. The phone may decline.
++     * Ask for the fast 2M PHY, full-size link packets and a 247-byte MTU. The
++     * phone may decline: iOS has long settled on 185. The live stream sizes its
++     * packets from the MTU actually granted (44 frames at 185, 60 at 247).
+      */
+     (void)bt_conn_le_phy_update(conn, BT_CONN_LE_PHY_PARAM_2M);
+     (void)bt_conn_le_data_len_update(conn, BT_LE_DATA_LEN_PARAM_MAX);
+diff -u orig/src/phone_stream.c fw/src/phone_stream.c
+--- orig/src/phone_stream.c	2026-10-19 14:33:16.518248528 +0800
++++ fw/src/phone_stream.c	2026-10-19 14:33:30.356996718 +0800
+@@ -16,7 +16,7 @@
+ #define PHONE_BLOCK_SIZE (PHONE_STREAM_MAX_FRAMES * PHONE_CHANNELS * sizeof(int16_t))
+ #define PHONE_I2S_BLOCK_COUNT 4U
+ #define PHONE_PACKET_MAX (PHONE_STREAM_HEADER_SIZE + PHONE_STREAM_MAX_FRAMES)
+-#define PHONE_PREFILL_PACKETS 8U     /* ~240 ms buffered before the DAC starts */
++#define PHONE_PREFILL_PACKETS 8U     /* ~175 ms buffered before the DAC starts */
+ #define PHONE_START_TIMEOUT_MS 5000  /* give up if the phone never starts sending */
+ #define PHONE_PACKET_WAIT_MS 40      /* a little over one packet of audio */
+ #define PHONE_CREDIT_BATCH 4U
+diff -u orig/src/phone_stream.h fw/src/phone_stream.h
+--- orig/src/phone_stream.h	2026-10-19 14:33:16.518264405 +0800
++++ fw/src/phone_stream.h	2026-10-19 14:33:29.564996671 +0800
+@@ -18,8 +18,14 @@
+ 
+ #define PHONE_STREAM_SAMPLE_RATE 8000U
+ #define PHONE_STREAM_HEADER_SIZE 8U
+-#define PHONE_STREAM_MAX_FRAMES 236U /* 8 + 236 bytes = one 244-byte ATT write */
+-#define PHONE_STREAM_QUEUE_DEPTH 16U  /* ~470 ms of audio */
++/*
++ * Fixed frames per packet. The I2S block is always this size, so every packet
++ * must carry exactly this many frames (a shorter packet would play as a gap).
++ * 8 + 174 = 182 bytes = one write at ATT MTU 185, the value iOS has long
++ * negotiated; larger MTUs (Android, newer iOS) still fit.
++ */
++#define PHONE_STREAM_MAX_FRAMES 174U
++#define PHONE_STREAM_QUEUE_DEPTH 16U  /* ~350 ms of audio (16 x 21.75 ms) */
+ 
+ typedef bool (*phone_stream_stop_cb_t)(void *context);
+ /* Hands credits back to the phone; also reports the underrun count. */

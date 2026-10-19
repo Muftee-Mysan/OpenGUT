@@ -466,6 +466,15 @@ static void handle_command(struct bt_conn *conn, const struct ble_command *comma
             ret = -EBUSY;
             break;
         }
+        
+        /*
+         * Packets are a fixed size (the I2S block matches it), so the link must
+         * carry one whole packet per write: refuse below that instead of playing gaps.
+         */
+        if (mtu_frames < PHONE_STREAM_MAX_FRAMES) {
+            ret = -EMSGSIZE;
+            break;
+        }
 
         /* Open the queue first so packets sent right after the reply are kept. */
         Phone_Stream_Prepare();
@@ -475,7 +484,8 @@ static void handle_command(struct bt_conn *conn, const struct ble_command *comma
         }
 
         sys_put_le16(PHONE_STREAM_QUEUE_DEPTH, &reply[0]);
-        sys_put_le16(MIN(mtu_frames, PHONE_STREAM_MAX_FRAMES), &reply[2]);
+//        sys_put_le16(MIN(mtu_frames, PHONE_STREAM_MAX_FRAMES), &reply[2]);
+        sys_put_le16(PHONE_STREAM_MAX_FRAMES, &reply[2]);
         respond(conn, opcode, request_id, BLE_RESULT_OK, reply, sizeof(reply));
         Ble_Notify_Status();
         return;
@@ -657,8 +667,9 @@ static void link_update_work_handler(struct k_work *work)
     }
 
     /*
-     * Ask for the fast 2M PHY, full-size link packets and a 247-byte MTU, so a
-     * stream packet carries 60 frames whichever app connects. The phone may decline.
+     * Ask for the fast 2M PHY, full-size link packets and a 247-byte MTU. The
+     * phone may decline: iOS has long settled on 185. The live stream sizes its
+     * packets from the MTU actually granted (44 frames at 185, 60 at 247).
      */
     (void)bt_conn_le_phy_update(conn, BT_CONN_LE_PHY_PARAM_2M);
     (void)bt_conn_le_data_len_update(conn, BT_LE_DATA_LEN_PARAM_MAX);

@@ -1,0 +1,15 @@
+#include <zephyr/dt-bindings/regulator/nrf5x.h>
+
+/* OpenGUT PCB has no DC/DC inductors: keep both regulator stages in LDO mode */
+&reg0 {
+    status = "disabled";
+};
+
+&reg1 {
+    regulator-initial-mode = <NRF5X_REG_MODE_LDO>;
+};
+
+/* The DK's QSPI flash pins clash with this board's audio pins */
+&qspi {
+    status = "disabled";
+};

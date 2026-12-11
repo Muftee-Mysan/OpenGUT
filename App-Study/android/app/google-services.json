@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "386847348572",
+    "project_id": "open-gut",
+    "storage_bucket": "open-gut.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:386847348572:android:66c2c27210bce76ab4d399",
+        "android_client_info": {
+          "package_name": "com.example.wav_app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAPQa98rsEJLA9qSFn1uI6SgFJdKsFjs0E"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

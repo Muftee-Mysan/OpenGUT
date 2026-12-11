@@ -3,8 +3,11 @@
 OpenGut is an open-source platform designed to enable research at the intersection of human-computer interaction (HCI), physiology, and interoception. It provides a complete end-to-end system for sensing, analyzing, and interacting with gut activity through a wearable device, a mobile app, desktop software, and extensible documentation.
 
 <p align="center">
-  <img src="Hardware/v1/Images/OpenGUT-v1_annotated.jpg" width="45%"/>
-  <img src="Hardware/v4-FYPv1/Images/FYPv1_render_top.png" width="34%"/>
+  <img src="Enclosure/v3/Images/OpenGUT-v3_enclosure_closed.jpg" width="30%"/>
+  <img src="Hardware/v3/Images/OpenGUT-v3_pcb_in_case_2.jpg" width="30%"/>
+  <img src="Enclosure/v3/Images/OpenGUT-v3_enclosure_bottom_diaphragm.jpg" width="30%"/>
+  <br/>
+  <em>The current OpenGUT device (v3): closed case, board inside, skin-contact diaphragm.</em>
 </p>
 
 ## 🚀 Motivation

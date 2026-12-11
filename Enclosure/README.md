@@ -45,11 +45,20 @@ Make sure every part sits firmly and is aligned before use.
 ---
 
 ## v3 enclosure
-A two-part case for the v3 board: `case-bottom` holds the PCB and `case-top` closes it.
+A two-part case for the v3 board: `case-bottom` holds the PCB, a LiPo cell and the microSD card; `case-top` closes it and carries the OpenGUT logo and the mode icons. A Littmann diaphragm sits on the outside of the bottom as the skin contact.
+
+| Closed | Top | Bottom with diaphragm |
+|---|---|---|
+| <img src="v3/Images/OpenGUT-v3_enclosure_closed.jpg" width="240"/> | <img src="v3/Images/OpenGUT-v3_enclosure_top.jpg" width="240"/> | <img src="v3/Images/OpenGUT-v3_enclosure_bottom_diaphragm.jpg" width="240"/> |
+
+<p align="center">
+  <img src="../Hardware/v3/Images/OpenGUT-v3_pcb_in_case_2.jpg" width="320"/>
+  <br/>
+  <em>Inside: the v3 PCB, battery and microSD card in the case bottom.</em>
+</p>
 
 | Folder | Files |
 |---|---|
 | [`v3/CAD/`](v3/CAD) | `case-top.step`, `case-bottom.step` |
 | [`v3/STL/`](v3/STL) | `case-top.stl`, `case-bottom.stl` |
-
-*Photos and assembly steps to be added.*
+| [`v3/Images/`](v3/Images) | Photos of the finished device |

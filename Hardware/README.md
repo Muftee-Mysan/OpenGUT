@@ -18,11 +18,12 @@ Every OpenGUT board revision, from the first prototype to the current FYP board.
 | **Folder** | [`v1/`](v1) | [`v2/`](v2) | [`v3/`](v3) | [`v4-FYPv1/`](v4-FYPv1) |
 
 <p align="center">
-  <img src="v1/Images/OpenGUT-v1_annotated.jpg" width="32%"/>
-  <img src="v2/Images/OpenGUT-v2_render_top.png" width="32%"/>
-  <img src="v4-FYPv1/Images/FYPv1_render_top.png" width="32%"/>
+  <img src="v1/Images/OpenGUT-v1_annotated.jpg" width="24%"/>
+  <img src="v2/Images/OpenGUT-v2_render_top.png" width="24%"/>
+  <img src="v3/Images/OpenGUT-v3_pcb_in_case_2.jpg" width="24%"/>
+  <img src="v4-FYPv1/Images/FYPv1_render_top.png" width="24%"/>
   <br/>
-  <em>v1 (annotated), v2 and v4 / FYPv1. Photos of v3 to be added.</em>
+  <em>v1 (annotated render), v2 (render), v3 (assembled) and v4 / FYPv1 (render).</em>
 </p>
 
 > **v1, v2 and v3 have different pin maps.** Flash the firmware file made for your board. The pin maps are compared in [`../Firmware/README.md`](../Firmware/README.md#5-pin-maps).

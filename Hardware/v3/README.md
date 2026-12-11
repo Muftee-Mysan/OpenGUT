@@ -4,7 +4,12 @@
 
 The board the current firmware and app are developed on. Same blocks as v2, redrawn in Altium on a 4-layer board, with a new pin map and a JLCPCB assembly BOM.
 
-*Photos to be added.*
+<p align="center">
+  <img src="Images/OpenGUT-v3_pcb_in_case_2.jpg" width="45%"/>
+  <img src="Images/OpenGUT-v3_pcb_in_case_1.jpg" width="45%"/>
+  <br/>
+  <em>Assembled v3 board in the v3 case, with a LiPo cell and a microSD card fitted.</em>
+</p>
 
 ## On the board
 | Block | Part | Notes |

@@ -23,7 +23,7 @@ The board the current firmware and app are developed on. Same blocks as v2, redr
 |---|---|
 | [`Altium/`](Altium) | Open **`OpenGUT.PrjPcb`**. Includes the part libraries (`Components/`, `DM3CS_SF/`, `LT1763CDE_3_PBF/`, `*.IntLib`, `*.SchLib`, `*.PcbLib`) |
 | [`Fabrication/`](Fabrication) | The JLCPCB order: `OpenGUT-v3_Gerber_JLC.zip`, `OpenGUT-v3_BOM_JLC.xlsx`, `OpenGUT-v3_CPL_JLC.xlsx` |
-| [`Docs/`](Docs) | 3D model (`OpenGUT-v3.step`), full BOM (`OpenGUT-v3_BOM.xlsx`) |
+| [`Docs/`](Docs) | [Schematic PDF](Docs/OpenGUT-v3_Schematics.pdf) (6 sheets), 3D model (`OpenGUT-v3.step`), full BOM (`OpenGUT-v3_BOM.xlsx`) |
 
 Schematic sheets in `Altium/`:
 

@@ -45,3 +45,6 @@ Project Outputs for */
 *.jks
 *.keystore
 key.properties
+
+# Per-board firmware build folders (build_v1, build_v2, build_v3)
+**/build_*/

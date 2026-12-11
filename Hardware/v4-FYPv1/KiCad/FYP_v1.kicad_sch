@@ -1,0 +1,241 @@
+(kicad_sch
+	(version 20250114)
+	(generator "eeschema")
+	(generator_version "9.0")
+	(uuid "21c2545c-86d8-559c-91ea-3ea3a654acba")
+	(paper "A4")
+	(title_block
+		(title "FYP v1 - nRF5340 (BT40F) audio / IMU logger")
+		(date "2026-10-21")
+		(rev "1")
+		(comment 1 "Author: Muftee Mysan")
+	)
+	(lib_symbols)
+	(text "All inter-sheet connections use global labels and power symbols (no sheet pins)."
+		(exclude_from_sim no)
+		(at 25.4 175.26 0)
+		(effects
+			(font
+				(size 1.27 1.27)
+			)
+			(justify left bottom)
+		)
+		(uuid "dd02150a-2165-5acd-892b-e27d83c7e080")
+	)
+	(sheet
+		(at 203.2 45.72)
+		(size 63.5 38.1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "19270895-8208-52e4-9edc-0f1dc55cea87")
+		(property "Sheetname" "U_Debugging_Circuit"
+			(at 203.2 45.0084 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "Debugging_Circuit.kicad_sch"
+			(at 203.2 84.4046 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(instances
+			(project "FYP_v1"
+				(path "/21c2545c-86d8-559c-91ea-3ea3a654acba"
+					(page "4")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 114.3 45.72)
+		(size 63.5 38.1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "37f7e06e-132d-5912-8965-76b22b4571ec")
+		(property "Sheetname" "U_Power_Management"
+			(at 114.3 45.0084 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "Power_Management.kicad_sch"
+			(at 114.3 84.4046 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(instances
+			(project "FYP_v1"
+				(path "/21c2545c-86d8-559c-91ea-3ea3a654acba"
+					(page "3")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 25.4 109.22)
+		(size 63.5 38.1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "455e81d2-4202-52e5-ab5d-772d90e8483d")
+		(property "Sheetname" "U_IMU"
+			(at 25.4 108.5084 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "IMU.kicad_sch"
+			(at 25.4 147.9046 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(instances
+			(project "FYP_v1"
+				(path "/21c2545c-86d8-559c-91ea-3ea3a654acba"
+					(page "5")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 114.3 109.22)
+		(size 63.5 38.1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "6386ebe0-620d-5e5f-b787-3ea5a2d9656a")
+		(property "Sheetname" "U_Sensing_Circuit"
+			(at 114.3 108.5084 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "Sensing_Circuit.kicad_sch"
+			(at 114.3 147.9046 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(instances
+			(project "FYP_v1"
+				(path "/21c2545c-86d8-559c-91ea-3ea3a654acba"
+					(page "6")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 25.4 45.72)
+		(size 63.5 38.1)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "f14c6be9-5b3f-5760-8887-8d25021f121e")
+		(property "Sheetname" "U_MCU"
+			(at 25.4 45.0084 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "MCU.kicad_sch"
+			(at 25.4 84.4046 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(instances
+			(project "FYP_v1"
+				(path "/21c2545c-86d8-559c-91ea-3ea3a654acba"
+					(page "2")
+				)
+			)
+		)
+	)
+	(sheet_instances
+		(path "/"
+			(page "1")
+		)
+	)
+	(embedded_fonts no)
+)

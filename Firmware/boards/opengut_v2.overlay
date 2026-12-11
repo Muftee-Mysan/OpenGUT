@@ -1,0 +1,100 @@
+/*
+ * OpenGUT v2 PCB (KiCad design) pin map, applied on top of the default v3
+ * overlay (nrf52840dk_nrf52840.overlay). Build with:
+ *   west build -b nrf52840dk/nrf52840 -d build_v2 -- -DEXTRA_DTC_OVERLAY_FILE=boards/opengut_v2.overlay
+ *
+ * Switches: P1.02 Switch 1 (MODE), P1.10 Switch 2 (START/STOP)
+ * LEDs:     P1.14 LED 1, P1.13 LED 2, P1.12 LED 3, P1.11 LED 4
+ * SD (SPI): P0.07 SCK, P1.05 MISO, P1.06 MOSI, P1.04 CS, P1.07 SW DETECT
+ * I2S DAC:  P0.20 LRCLK, P0.21 SDOUT, P0.12 BCLK, P1.09 MCLK
+ * PDM mics: P1.08 CLOCK, P1.03 DATA
+ * IMU (BHI360, unused by firmware): P0.26 SDA, P0.27 SCL, P0.05 INT, P1.15 RESETN
+ */
+
+&led1 { gpios = <&gpio1 14 GPIO_ACTIVE_LOW>; };
+&led2 { gpios = <&gpio1 13 GPIO_ACTIVE_LOW>; };
+&led3 { gpios = <&gpio1 12 GPIO_ACTIVE_LOW>; };
+&led4 { gpios = <&gpio1 11 GPIO_ACTIVE_LOW>; };
+
+&button1 { gpios = <&gpio1 2 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>; };
+&button2 { gpios = <&gpio1 10 (GPIO_PULL_UP | GPIO_ACTIVE_LOW)>; };
+
+&spi1 {
+    cs-gpios = <&gpio1 4 GPIO_ACTIVE_LOW>;
+};
+
+&spi1_default {
+    group1 {
+        psels = <NRF_PSEL(SPIM_SCK, 0, 7)>,
+                <NRF_PSEL(SPIM_MOSI, 1, 6)>,
+                <NRF_PSEL(SPIM_MISO, 1, 5)>;
+    };
+};
+
+&spi1_sleep {
+    group1 {
+        psels = <NRF_PSEL(SPIM_SCK, 0, 7)>,
+                <NRF_PSEL(SPIM_MOSI, 1, 6)>,
+                <NRF_PSEL(SPIM_MISO, 1, 5)>;
+        low-power-enable;
+    };
+};
+
+&pdm0_default {
+    group1 {
+        psels = <NRF_PSEL(PDM_CLK, 1, 8)>,
+                <NRF_PSEL(PDM_DIN, 1, 3)>;
+    };
+};
+
+&pdm0_sleep {
+    group1 {
+        psels = <NRF_PSEL(PDM_CLK, 1, 8)>,
+                <NRF_PSEL(PDM_DIN, 1, 3)>;
+        low-power-enable;
+    };
+};
+
+&i2s0_default {
+    group1 {
+        psels = <NRF_PSEL(I2S_SCK_M, 0, 12)>,
+                <NRF_PSEL(I2S_LRCK_M, 0, 20)>,
+                <NRF_PSEL(I2S_SDOUT, 0, 21)>,
+                <NRF_PSEL(I2S_MCK, 1, 9)>;
+    };
+};
+
+&i2s0_sleep {
+    group1 {
+        psels = <NRF_PSEL(I2S_SCK_M, 0, 12)>,
+                <NRF_PSEL(I2S_LRCK_M, 0, 20)>,
+                <NRF_PSEL(I2S_SDOUT, 0, 21)>,
+                <NRF_PSEL(I2S_MCK, 1, 9)>;
+        low-power-enable;
+    };
+};
+
+/*
+ * The DK's UART0 puts RTS on P0.05 (IMU INT on v2) and CTS on P0.07 (SD SCK on
+ * v2). Keep only TX/RX, on pins v2 leaves unconnected.
+ */
+&uart0_default {
+    /delete-node/ group1;
+    /delete-node/ group2;
+    group1 {
+        psels = <NRF_PSEL(UART_TX, 0, 6)>;
+    };
+    group2 {
+        psels = <NRF_PSEL(UART_RX, 0, 8)>;
+        bias-pull-up;
+    };
+};
+
+&uart0_sleep {
+    /delete-node/ group1;
+    group1 {
+        psels = <NRF_PSEL(UART_TX, 0, 6)>,
+                <NRF_PSEL(UART_RX, 0, 8)>;
+        low-power-enable;
+    };
+};

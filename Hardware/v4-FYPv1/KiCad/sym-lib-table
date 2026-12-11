@@ -1,0 +1,4 @@
+(sym_lib_table
+  (version 7)
+  (lib (name "FYP_v1")(type "KiCad")(uri "${KIPRJMOD}/FYP_v1_custom.kicad_sym")(options "")(descr "FYP_v1 custom symbols"))
+)

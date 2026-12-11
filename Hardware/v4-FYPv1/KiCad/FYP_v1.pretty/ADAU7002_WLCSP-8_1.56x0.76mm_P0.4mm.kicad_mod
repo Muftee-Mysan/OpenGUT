@@ -1,0 +1,216 @@
+(footprint "ADAU7002_WLCSP-8_1.56x0.76mm_P0.4mm"
+	(version 20241229)
+	(generator "fyp_kicadgen")
+	(generator_version "9.0")
+	(layer "F.Cu")
+	(descr "ADI WLCSP-8 (CB-8-6), 1.56x0.76mm, 2x4 balls, 0.4mm pitch, NSMD 0.22mm pads")
+	(tags "WLCSP CSP ADAU7002")
+	(attr smd)
+	(property "Reference" "REF**"
+		(at 0 -1.6 0)
+		(layer "F.SilkS")
+		(uuid "267b5edc-f67d-555b-a355-724b77636bd8")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(property "Value" "ADAU7002_WLCSP-8_1.56x0.76mm_P0.4mm"
+		(at 0 1.6 0)
+		(layer "F.Fab")
+		(uuid "5451d53f-da01-5a1f-bf14-b7990be4b1bb")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(pad "A1" smd circle
+		(at -0.2 -0.6)
+		(size 0.22 0.22)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "9652a66a-5c5b-52f7-879f-ed2a4dd89edb")
+	)
+	(pad "A2" smd circle
+		(at 0.2 -0.6)
+		(size 0.22 0.22)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "030a7c34-6985-5d6e-aaa0-de59b011209d")
+	)
+	(pad "B1" smd circle
+		(at -0.2 -0.2)
+		(size 0.22 0.22)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "4655caab-d45e-55a8-816f-7499b6025480")
+	)
+	(pad "B2" smd circle
+		(at 0.2 -0.2)
+		(size 0.22 0.22)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "09d8053d-0931-56e5-8f4a-046de3731fa7")
+	)
+	(pad "C1" smd circle
+		(at -0.2 0.2)
+		(size 0.22 0.22)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "97539e72-ff68-53e2-a460-5380634ecf67")
+	)
+	(pad "C2" smd circle
+		(at 0.2 0.2)
+		(size 0.22 0.22)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "878ff984-7c23-51a5-896c-5f0e8e18c9e9")
+	)
+	(pad "D1" smd circle
+		(at -0.2 0.6)
+		(size 0.22 0.22)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "4fe29271-8a31-5d0d-a77d-ff0c4dc66b02")
+	)
+	(pad "D2" smd circle
+		(at 0.2 0.6)
+		(size 0.22 0.22)
+		(layers "F.Cu" "F.Mask" "F.Paste")
+		(uuid "195dd457-cb9b-5367-9633-0997b86a2841")
+	)
+	(fp_rect
+		(start -0.38 -0.78)
+		(end 0.38 0.78)
+		(stroke
+			(width 0.1)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.Fab")
+		(uuid "763bc448-64ed-54cb-bd18-091b6e99c4f7")
+	)
+	(fp_line
+		(start -0.5 -0.9)
+		(end -0.25 -0.9)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "a3139658-d461-5710-af13-c5b1f61a7112")
+	)
+	(fp_line
+		(start -0.5 -0.9)
+		(end -0.5 -0.65)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "28a11855-0cf4-5c4d-938c-e591b77f33f1")
+	)
+	(fp_line
+		(start -0.5 0.9)
+		(end -0.25 0.9)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "cc88ce57-a2af-597b-9e36-fb92d51b0482")
+	)
+	(fp_line
+		(start -0.5 0.9)
+		(end -0.5 0.65)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "7273c397-931d-510f-9dd2-09ccf78001f9")
+	)
+	(fp_line
+		(start 0.5 -0.9)
+		(end 0.25 -0.9)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "dff25128-9206-5435-a197-89019f2290d2")
+	)
+	(fp_line
+		(start 0.5 -0.9)
+		(end 0.5 -0.65)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "a230638b-d4bf-568f-99e0-0eec05bc0dd0")
+	)
+	(fp_line
+		(start 0.5 0.9)
+		(end 0.25 0.9)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "bdd4fa48-8ca9-5ad0-997d-8d8ad4868cdc")
+	)
+	(fp_line
+		(start 0.5 0.9)
+		(end 0.5 0.65)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(layer "F.SilkS")
+		(uuid "5479a966-9e90-574e-bf6b-e0b022dd8ffe")
+	)
+	(fp_circle
+		(center -0.75 -0.95)
+		(end -0.67 -0.95)
+		(stroke
+			(width 0.12)
+			(type solid)
+		)
+		(fill yes)
+		(layer "F.SilkS")
+		(uuid "ff3d09d1-b4a3-5d4b-b0ac-cb466eeac0fe")
+	)
+	(fp_rect
+		(start -0.65 -1.05)
+		(end 0.65 1.05)
+		(stroke
+			(width 0.05)
+			(type solid)
+		)
+		(fill no)
+		(layer "F.CrtYd")
+		(uuid "5045be67-6cef-50f6-8ecc-fc5fb06b66cc")
+	)
+	(property "Datasheet" "https://www.analog.com/media/en/technical-documentation/data-sheets/ADAU7002.pdf"
+		(at 0 0 0)
+		(layer "F.Fab")
+		(hide yes)
+		(uuid "00923a2b-e764-5591-b303-2db3e004e796")
+		(effects
+			(font
+				(size 1 1)
+				(thickness 0.15)
+			)
+		)
+	)
+	(model "${KIPRJMOD}/FYP_v1.3dshapes/ADAU7002_WLCSP-8_1.56x0.76mm_P0.4mm.step"
+		(offset
+			(xyz 0 0 0)
+		)
+		(scale
+			(xyz 1 1 1)
+		)
+		(rotate
+			(xyz 0 0 0)
+		)
+	)
+	(embedded_fonts no)
+)

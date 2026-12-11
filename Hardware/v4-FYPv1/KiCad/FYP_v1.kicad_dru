@@ -1,0 +1,13 @@
+(version 1)
+
+# 2026-12-01: fine-pitch escape. The mic centre pads (inside each mic's GND ring, 0.4 mm gaps), the
+# ADAU7002 0.4 mm WLCSP, the BMI270 LGA and the BT40F inner pad grid cannot be escaped with the
+# default 0.15 mm / 0.15 mm. Inside those courtyards only, allow 0.1 mm clearance and 0.1 mm tracks
+# (JLCPCB 4-layer minimum is 0.09 / 0.09 mm). Zones keep the normal clearance. IC1 (nPM1300 0.5 mm QFN) added later.
+(rule "fine_pitch_escape_clearance"
+	(condition "(A.Type == 'Track' || A.Type == 'Via' || A.Type == 'Pad') && (A.intersectsCourtyard('MK1') || A.intersectsCourtyard('MK2') || A.intersectsCourtyard('MK3') || A.intersectsCourtyard('MK4') || A.intersectsCourtyard('IC2') || A.intersectsCourtyard('IC3') || A.intersectsCourtyard('U1') || A.intersectsCourtyard('IC1'))")
+	(constraint clearance (min 0.1mm)))
+
+(rule "fine_pitch_escape_width"
+	(condition "A.Type == 'Track' && (A.intersectsCourtyard('MK1') || A.intersectsCourtyard('MK2') || A.intersectsCourtyard('MK3') || A.intersectsCourtyard('MK4') || A.intersectsCourtyard('IC2') || A.intersectsCourtyard('IC3') || A.intersectsCourtyard('U1') || A.intersectsCourtyard('IC1'))")
+	(constraint track_width (min 0.1mm)))

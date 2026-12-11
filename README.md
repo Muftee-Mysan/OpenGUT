@@ -2,17 +2,35 @@
 
 OpenGut is an open-source platform designed to enable research at the intersection of human-computer interaction (HCI), physiology, and interoception. It provides a complete end-to-end system for sensing, analyzing, and interacting with gut activity through a wearable device, a mobile app, desktop software, and extensible documentation.
 
+<p align="center">
+  <img src="Hardware/v1/Images/OpenGUT-v1_annotated.jpg" width="45%"/>
+  <img src="Hardware/v4-FYPv1/Images/FYPv1_render_top.png" width="34%"/>
+</p>
+
 ## 🚀 Motivation
 The gut plays a critical role in human physiology and cognition through the gut–brain axis. Despite growing interest in gut-based interaction, existing tools are fragmented, application-specific, and lack accessibility. OpenGut addresses this gap by providing a unified, reproducible, and extensible platform for researchers and developers.
 
-## 🧩 System Overview
+## 🧩 What is in this repository
 
-| Part | Folder | What it is |
-|---|---|---|
-| **Wearable hardware** | [`Hardware/`](Hardware) | OpenGUT_BT840F PCB (nRF52840, Bluetooth LE), dual PDM microphones (body + ambient), microSD, DAC for a haptic actuator, 3D-printed enclosure |
-| **Firmware** | [`Firmware/`](Firmware) | Recording, playback and real-time loopback; Bluetooth control and live streaming |
-| **OpenGUT Live** (Android) | [`App/`](App) | Live microphone view, mode control, SD playback, and streaming audio from the phone to the actuator |
-| **Desktop software** | [`Software/`](Software) | Device configuration (`config.json`), waveform/spectrogram viewer, filtering (high-pass, AudioSep) and annotation |
+| Folder | What it is |
+|---|---|
+| [`Hardware/`](Hardware) | Every PCB revision (v1, v2, v3, v4 / FYPv1): Altium and KiCad sources, JLCPCB order files (Gerbers, BOM, CPL), schematics, 3D models, photos |
+| [`Enclosure/`](Enclosure) | 3D-printable enclosures per board: CAD sources, STL files, assembly guide |
+| [`Firmware/`](Firmware) | One firmware for boards v1–v3 (record, playback, real-time loopback, Bluetooth LE), plus the [firmware history](Firmware/archive) |
+| [`App/`](App) | **OpenGUT Live** Android app: live microphone view, mode control, SD playback, streaming audio from the phone to the actuator |
+| [`Software/`](Software) | Desktop software: device configuration (`config.json`), waveform/spectrogram viewer, filtering (high-pass, AudioSep), annotation |
+| [`CHANGELOG.md`](CHANGELOG.md) | Release notes and the project timeline |
+
+## 🔧 Board versions
+
+| Version | Date | Design | MCU | Highlights | Firmware |
+|---|---|---|---|---|---|
+| [**v1**](Hardware/v1) | Feb 2026 | Altium | nRF52840 (BT840F) | First PCB; screw-terminal actuator output | `board-v1` (untested) |
+| [**v2**](Hardware/v2) | May – Jun 2026 | KiCad | nRF52840 (BT840F) | Adds BHI360 IMU and 3.5 mm audio jack | `board-v2` |
+| [**v3**](Hardware/v3) | Jun 2026 | Altium | nRF52840 (BT840F) | **Current board**, JLCPCB-assembled | `board-v3` |
+| [**v4 / FYPv1**](Hardware/v4-FYPv1) | Oct – Dec 2026 | KiCad | nRF5340 (BT40F) | nPM1300 PMIC with USB-C charging, 4 mics, BMI270 IMU | not yet |
+
+Full comparison: [`Hardware/README.md`](Hardware/README.md).
 
 ## ⚙️ Supported Modes
 - **Logger (Record) Mode**: Long-term gut sound recording to the SD card
@@ -25,7 +43,7 @@ The gut plays a critical role in human physiology and cognition through the gut�
 
 1. **Download** from the [latest release](https://github.com/Muftee-Mysan/OpenGUT/releases/latest):
    - `OpenGUT-Live-vX.Y.Z.apk`: the Android app
-   - `OpenGUT-Firmware-vX.Y.Z.hex`: firmware ready to flash
+   - `OpenGUT-Firmware-vX.Y.Z-board-vN.hex`: the firmware for **your board** (v1, v2 or v3; see [which file for which board](Firmware/README.md#which-file-for-which-board))
 2. **Flash the PCB** with an nRF52840 DK: [Firmware → Flash a ready-made firmware](Firmware/README.md#1-flash-a-ready-made-firmware-no-build-tools-needed).
 3. **Prepare a microSD card** (FAT32). Optionally put WAV stimuli in the root, and a `config.json` exported from the [desktop software](Software).
 4. **Install OpenGUT Live** on an Android phone: [App → Install the app](App/README.md#install-the-app-no-tools-needed).
@@ -33,13 +51,16 @@ The gut plays a critical role in human physiology and cognition through the gut�
 
 The PCB also works without a phone: **Button 1** selects the mode (LED1 Record, LED2 Loopback, LED3 Playback) and **Button 2** starts and stops it.
 
+**Building a board?** Order it from JLCPCB with the files in `Hardware/vN/Fabrication/` ([how](Hardware/README.md#ordering-a-board-from-jlcpcb)), then print its enclosure from [`Enclosure/`](Enclosure).
+
 ## 🛠️ Building from source
 | | Tools | Guide |
 |---|---|---|
 | Firmware | nRF Connect SDK v3.2.1, nRF52840 DK as programmer | [`Firmware/README.md`](Firmware/README.md#2-build-from-source) |
 | App | Flutter 3.47, Android Studio (SDK 37, NDK 28.2) | [`App/README.md`](App/README.md#build-from-source) |
 | Desktop software | Python 3.12 | [`Software/README.md`](Software/README.md) |
-| PCB | Altium Designer | [`Hardware/README.md`](Hardware/README.md) |
+| PCB | Altium Designer (v1, v3), KiCad 9 (v2, v4 / FYPv1) | [`Hardware/README.md`](Hardware/README.md) |
+| Enclosure | SolidWorks (v1-v2) or any STEP-capable CAD (v3); any FDM printer | [`Enclosure/README.md`](Enclosure/README.md) |
 
 Clone with the AudioSep submodule:
 ```bash

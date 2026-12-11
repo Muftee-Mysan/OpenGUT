@@ -1,0 +1,209 @@
+OpenGut FYP_v1 - ENCLOSURE DESIGN GUIDELINES
+==============================================
+Board: FYP_v1, 44.0 x 44.0 mm square, corner radius 1.5 mm, 4-layer FR4, 1.6 mm thick (+/-10 %)
+3D model of the assembled board: out/FYP_v1.step  (regenerate after any PCB change with
+  kicad-cli pcb export step --subst-models --force -o out/FYP_v1.step FYP_v1.kicad_pcb )
+Revision of this note: 2026-12-01 (44 x 44 layout, final routing). Replaces the 40 x 40 version.
+All coordinates below were read from FYP_v1.kicad_pcb.
+
+
+0. COORDINATE SYSTEM USED IN THIS FILE
+---------------------------------------
+- Origin = TOP-LEFT corner of the board outline, seen from the TOP side (component side with
+  the module). X to the right, Y downward, millimetres.
+- Bottom-side items are given in the SAME top-view coordinates. When you look at the bottom
+  face directly, the picture is mirrored left-right.
+- Z = height above the PCB top surface (top side) or below the PCB bottom surface (bottom side).
+- "Top side" faces AWAY from the body. "Bottom side" faces the SKIN (body mics, cone).
+
+  Overview (top view, not to scale):
+       +------------------------------------------+
+       | BT40F module  | OpenGut  | microSD J3     ==> card out (right edge, y 9.4)
+       | ANTENNA corner|          | (PMIC beneath, |
+       |               |          |  bottom side)  |
+       | (test pads    |                       H1 o |
+       |  beneath)     | body mics MK1/MK2 (beneath)|
+  SW5 <==  RESET    MK4   MK3   SHIP/WAKE    JS1 SWD|
+       |  IMU(beneath)    LED D7                    |
+       |       J1 JST      J2 USB-C        D2/D3    |
+       | H2 o  (cable v)   (plug v)            H3 o |
+       +------------------------------------------+
+
+
+1. MOUNTING
+-----------
+- 3 x M2 mounting holes, unplated, drill 2.2 mm:
+    H1 (40.5, 19.7)   right edge, below the SD socket
+    H2 ( 3.5, 40.5)   bottom-left corner
+    H3 (40.5, 40.5)   bottom-right corner
+- Keep-out around each hole: radius 2.5 mm on both sides. Screw heads / standoffs / bosses up to
+  4.5 mm diameter fit.
+- There is no hole in the top-left corner: that is the antenna. Do NOT add a metal screw,
+  insert or boss there (see 2).
+- The IMU (BMI270) is on the board. Mount the board RIGIDLY (all 3 screws, no soft foam under it)
+  and couple the enclosure firmly to the body. Otherwise motion data is damped or filtered.
+
+
+2. ANTENNA (Fanstel BT40F, PCB trace antenna) - most important RF rule
+----------------------------------------------------------------------
+- The module sits in the TOP-LEFT corner (module outline x 0-16.3, y 0.5-21.6, ~2.0 mm tall).
+  Its antenna is the top part of the module: x 0.5-15.5, y 0.5-10.3.
+- Copper-free area on all PCB layers: x 0 - 20.6, y 0 - 10.4 (the "OpenGut" text is in it).
+- Over and around this corner use plastic only:
+    * no metal parts, screws, inserts, springs, shields, metallised paint or plating,
+    * no battery, and no metal-loaded or carbon-filled plastics,
+    * keep metal at least ~10 mm away from the antenna corner (Fanstel recommends up to 30 mm for
+      best range).
+- Keep the enclosure wall over the antenna thin (1.0-1.5 mm) and of uniform thickness.
+- The human body detunes and absorbs 2.4 GHz. The antenna is on the top side, away from the skin,
+  with the board's ground plane between. Do not wrap a metal or conductive strap around this corner.
+
+
+3. EDGE CONNECTORS AND CONTROLS (openings in the side walls)
+-------------------------------------------------------------
+3.1 USB-C - J2 (HRO TYPE-C-31-M-12), BOTTOM edge (y = 44)
+    - Centred at x = 22.0. The mating face is flush with the board edge (shell spans y 36.6-44.0).
+      Top-mounted shell 8.94 mm wide x 3.16 mm tall above the PCB top.
+    - Wall opening: >= 9.5 mm wide x 3.6 mm tall, centred x = 22.0, from Z = 0 to ~3.6 mm.
+    - Typical USB-C plug overmolds are ~12.5 x 6.5 mm. Either keep the wall <= ~1.0 mm thick at the
+      port, or add an external recess of ~13 x 7 mm, so the plug seats fully.
+    - Charging and firmware flashing over USB both use this port, so it must stay reachable.
+
+3.2 Slide switch - SW5 (C&K JS102011SAQN), LEFT edge (x = 0) - battery ON/OFF
+    - Body flush with the board edge. The actuator sticks out ~2.0-2.5 mm beyond the edge
+      (x = -2.5 ... 0); check the exact length in the STEP.
+    - Actuator: 1.5 mm wide, Z = 1.0-2.5 mm above the PCB top. It slides along the edge between
+      about y = 27.0 and y = 31.0 (switch centre y = 29.0).
+    - Wall slot: y 26.5-31.5, Z 0.7-2.8 mm. Keep the wall thin (<= 1.5 mm) at the slot, or add a
+      sliding cap, so the actuator can be operated.
+    - Check which end is ON with a meter (VBAT at test pad TP1) and mark ON/OFF on the enclosure.
+
+3.3 microSD - J3 (Hirose DM3AT-SF-PEJM5), RIGHT edge (x = 44) - push-push socket
+    - Card slot centred at y = 9.4. A microSD card is 11.0 mm wide x 1.0 mm thick.
+    - Socket footprint: x 26.5-44.0, y 1.5-17.3 (top side). STEP model height up to ~3.2 mm.
+    - Wall opening: >= 12 mm wide (y ~3.4-15.4) x ~2.5 mm tall at the card plane (check the exact Z
+      in the STEP).
+    - Push-push needs the card pushed ~1-2 mm PAST its latched position to eject. Add a finger
+      recess or notch around the slot.
+
+3.4 Battery connector - J1 (JST PH 2-pin, S2B-PH-SM4-TB), BOTTOM edge
+    - Centred at x = 11.0. Housing front ~0.6 mm inside the board edge (y ~43.4). Height 4.75 mm.
+      The plug and cable enter from the bottom edge.
+    - Pin 1 = + at x = 10.0, pin 2 = GND at x = 12.0 (marked "+" and "-" on the top silk).
+      JST-PH battery polarity varies by vendor. Check before connecting.
+    - If the LiPo is inside the enclosure, leave ~10 mm in front of the connector for the plug and
+      the cable bend. No wall opening is needed.
+
+
+4. TOP-SIDE OPENINGS (lid)
+---------------------------
+4.1 Component heights above the PCB top (from the 3D models)
+      JST J1 4.75 | SWD header JS1 ~4.5 | slide switch SW5 3.5 | microSD J3 ~3.2 | USB-C J2 3.16
+      buttons SW3/SW4 2.5 | BT40F module 2.0 | LEDs 1.1 | mics 1.0 | everything else <= 1.0
+    -> Lid inner surface at >= 5.5 mm above the PCB top, except where plungers / gaskets reach down.
+
+4.2 Push buttons (C&K PTS810, top-actuated, 2.5 mm tall) - plunger centres:
+      SW3  RESET               (12.5, 26.8)   nRF5340 reset
+      SW4  SHIP/WAKE (SHPHLD)  (31.5, 26.8)   PMIC ship-mode exit / wake
+    - Both are on one row (y = 26.8), symmetric about the board centre line x = 22.
+    - Plunger tip ~2 mm diameter, resting <= 0.1 mm above the button top (Z = 2.5).
+    - Recess both (or make them pin-hole access) to avoid accidental presses.
+    - (The older BTN1/BTN2 buttons were removed from this revision.)
+
+4.3 LEDs (0603, top side) - light pipes or windows:
+      D7  green  STATUS/BLINK (firmware, P1.10)   (21.2, 30.8)
+      D2  green  CHARGE  (PMIC LED1)              (39.5, 35.7)
+      D3  red    ERROR   (PMIC LED0)              (39.5, 37.3)
+    - D2 and D3 are only 1.6 mm apart: use one small diffuser window over both, or light pipes
+      <= 1.4 mm with an opaque divider. D7 stands alone and can use a 2-2.5 mm pipe.
+    - (The old LED row D4-D6 and the power LED D8 were removed from this revision.)
+
+4.4 Ambient microphones MK3 / MK4 (LinkMEMS LMD4030T261-OAS03, TOP-port, on the top side)
+      MK4 body centre (19.0, 26.8), sound port ~(19.0, 26.0)
+      MK3 body centre (25.0, 26.8), sound port ~(25.0, 26.0)
+    - Body 3.0 (x) x 4.0 (y) x 1.0 mm. The port is ~0.8 mm off-centre towards the board's TOP edge
+      (marked on the F.Fab layer).
+    - Lid: one acoustic hole (0.8-1.0 mm) above each port. Add a soft gasket (foam or silicone ring,
+      ~2.5 mm ID) sealing the lid to the mic top around the port, so sound reaches the mic and not the
+      cavity inside the enclosure. Keep the path short. An acoustic mesh/membrane can be added for
+      dust/water.
+    - Note: the STEP still uses the old CUI CMM-4030DT model for the mics (same 4 x 3 x 1 mm body).
+      Use the port positions above, not the hole drawn on the 3D model.
+
+4.5 SWD programming header JS1 (Samtec FTSH-105-01-L-DV-K, 2x5, 1.27 mm) - right edge
+    - Centre (40.3, 28.6), rotated 90 deg; area x 36.6-44.0, y 24.3-33.0; ~4.5 mm tall
+      (the STEP uses a generic 2x5 header; confirm height on the Samtec drawing).
+      Pin 1 at (37.8, 30.6).
+    - The cable plugs in from ABOVE. Either make the lid removable, or add a ~10 x 10 mm access
+      opening. Leave ~10 mm of headroom for the cable connector while flashing.
+
+
+5. BOTTOM SIDE (skin side) - BODY MICROPHONES AND CONE
+-------------------------------------------------------
+5.1 Body microphones MK1 / MK2 (LinkMEMS LMD4030T261-OAS03, TOP-port, mounted on the BOTTOM side)
+      MK1 body centre (20.2, 22.0), sound port ~(20.2, 22.8)
+      MK2 body centre (23.8, 22.0), sound port ~(23.8, 22.8)
+      -> pair centred on the board at x = 22.0, y ~22; ports 3.6 mm apart along X.
+    - The ports face AWAY from the PCB, towards the skin. Bodies are 3.0 x 4.0 x 1.0 mm below the
+      PCB bottom.
+
+5.2 Keep-clear area for the cone (no components; flat solder mask, only tented vias and traces)
+    - 5 mm around each mic body: x 13.7-30.4, y 15.0-29.1, rounded corners R5.
+    - The outline is on the bottom fab layer ("MIC CONE KEEP-CLEAR").
+    - The cone or coupler can seal directly on the PCB bottom surface anywhere in this area.
+
+5.3 Cone / acoustic coupler design
+    - Sealing matters more than mic choice: a SEALED, small-volume cavity between skin and mic ports
+      (stethoscope-bell style) gives far more signal than a mic that is only near the skin. Avoid
+      leaks at the PCB interface. Use a soft gasket.
+    - Port position: the footprint puts each port ~0.8 mm off-centre towards the bottom edge
+      (y ~22.8). Until confirmed on an assembled board, make the cone's inner opening cover both
+      possible sides: at least x 19.2-24.8, y 20.7-23.3 (about 5.6 x 2.6 mm), centred at (22.0, 22.0).
+    - Isolate the cone from the enclosure shell with a compliant ring to reduce handling and rubbing
+      noise.
+    - Skin-contact parts need a skin-safe material (e.g. medical silicone).
+
+5.4 Other bottom-side parts and protrusions
+    - Bottom parts are <= 1.0 mm tall: PMIC IC1 + inductors L1/L2 + caps in the top-right area
+      (x ~30-44, y ~1-14, under the microSD socket), IMU IC2 at (7.5, 27.6), ADAU7002 IC3 at
+      (23.0, 33.6), SD pull-ups and decoupling caps. Leave >= 1.5 mm clearance below the PCB
+      everywhere except the cone area.
+    - USB-C through-hole shell legs leave solder joints (~0.5 mm) on the bottom at
+      (17.7, 37.2), (26.3, 37.2), (17.7, 41.4), (26.3, 41.4).
+    - SW5 has two plastic locating pegs at (1.8, 25.6) and (1.8, 32.4). Leave ~1 mm relief below the
+      board there.
+    - Test pads TP1-TP15 (1.0 mm, numbered, labelled "TP") are on the bottom in the area
+      x 0.6-9.7, y 9.0-18.1, under the module. If you need probe access after assembly, plan a
+      removable bottom or an opening.
+
+
+6. BATTERY AND INTERNAL LAYOUT
+-------------------------------
+- Keep the LiPo at least ~10 mm away from the antenna corner (top-left, x < 21, y < 11). Over the
+  right/bottom half of the board, or beside the board away from the module, is best.
+- Do not let the battery press on components. Use a pad or frame; nothing should rest on the module,
+  mics or buttons.
+- Route the battery lead to J1 (bottom edge, x = 11) without crossing the antenna corner.
+- Charging generates little heat (nPM1300, thermal vias under it). No ventilation is needed.
+  Don't seal the mic ports when waterproofing - use acoustic membranes.
+
+
+7. CHECKLIST BEFORE PRINTING THE ENCLOSURE
+-------------------------------------------
+[ ] Imported out/FYP_v1.step (44 x 44 version, 2026-12-01) and checked all openings against it
+[ ] No metal within ~10 mm of the antenna corner; plastic-only wall there
+[ ] USB-C opening at x = 22.0 and plug overmold clearance (3.1)
+[ ] Slide-switch slot at y = 29 with ON/OFF marking (3.2)
+[ ] microSD slot at y = 9.4 + finger recess (3.3)
+[ ] Button plungers over SW3/SW4 at y = 26.8; both recessed (4.2)
+[ ] Light pipe/window for D7, shared window for D2/D3 (4.3)
+[ ] Sealed acoustic holes + gaskets over MK3/MK4 ports (4.4)
+[ ] SWD access (removable lid or opening) (4.5)
+[ ] Cone sealed in the bottom keep-clear area, opening covers both body-mic ports (5.3)
+[ ] >= 1.5 mm bottom clearance elsewhere; reliefs for USB legs and SW5 pegs (5.4)
+[ ] 3 x M2 screws, rigid mounting for the IMU (1)
+
+Note: the 3D models of the USB-C, JST connector, slide switch and ADAU7002 are simplified boxes
+(correct outline and height, scripts/models.py). The mic model is the older CUI part (same body size)
+and the SWD header is a generic 2x5 1.27 mm header. For tight-tolerance features, confirm against the
+manufacturer drawings.

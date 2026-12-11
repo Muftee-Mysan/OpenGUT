@@ -1,0 +1,19 @@
+FYP_v1 (OpenGut) - JLCPCB order settings, generated 2026-12-01 by scripts/make_jlc.sh, package regenerated 2026-12-02 after the review fixes;
+FYP_v1_via045 revision 2026-12-02: all 0.4/0.2 vias widened to 0.45/0.2 (JLC 4-wire Kelvin test no longer required)
+
+PCB (upload FYP_v1_gerbers_JLC.zip)
+  Layers 4, 44.0 x 44.0 mm, 1.6 mm, stackup JLC04161H-7628 (default), outer 1 oz / inner 0.5 oz
+  Min track/space 0.1/0.1 mm (fine-pitch escapes only), min via 0.45 / 0.2 mm drill (160 vias), others 0.5/0.25
+  Via covering: EPOXY FILLED & CAPPED (POFV) - REQUIRED: ~57 vias sit inside SMD pads
+    (mics MK1-4, BMI270 IC2, ADAU7002 IC3, nPM1300 IC1 incl. 5 thermal vias in its exposed pad, USB ESD D1 pin 5)
+  Surface finish ENIG recommended (LGA/WLCSP/QFN flatness)
+  Remove order number: specify a location (or pay for removal) - silk is tight
+
+Assembly (upload FYP_v1_BOM_JLC.csv + FYP_v1_CPL_JLC.csv)
+  PCBA type: Standard (both sides). Assemble side: BOTH.
+  BT40F (U1, top) allows no second reflow on its side, so ask JLC to reflow the BOTTOM side first
+  Not stocked at LCSC on last check: U1 BT40F C5291385, IC1 nPM1300 C7501206 -> global sourcing / consign
+  J2 USB-C and SW5 have through-hole shell/legs -> mixed-tech assembly
+  CHECK in JLC's placement preview: rotation/pin-1 of IC1, IC2, IC3, MK1-4, U1, D1, D2/D3/D7, J2, J3, JS1, SW5
+  Test pads TP1-15 and holes H1-3 are intentionally not in the BOM/CPL
+  VBAT now runs 0.8 mm on the outer layers (~45 mOhm battery-switch-to-PMIC, plus SW5 contact <=70 mOhm); keep charge current <= 300 mA (SW5 rating)

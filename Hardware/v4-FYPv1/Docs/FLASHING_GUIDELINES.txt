@@ -1,0 +1,182 @@
+OpenGut FYP_v1 - FLASHING & FIRMWARE BRING-UP GUIDELINES
+==========================================================
+Board: FYP_v1 (40 x 40 mm, 4-layer)    MCU: Fanstel BT40F (Nordic nRF5340, PCB antenna, no PA)
+PMIC: Nordic nPM1300                    Toolchain: nRF Connect SDK (Zephyr) + nrfutil / J-Link
+Revision of this note: 2026-10-25
+
+
+1. WHAT YOU NEED
+----------------
+- An SWD debugger with a 10-pin 1.27 mm ARM Cortex Debug cable:
+    * SEGGER J-Link (any model that supports Cortex-M33), or
+    * a Nordic nRF5340-DK / nRF52-DK used through its "Debug out" header.
+- nRF Connect SDK installed (west), plus nrfutil (device commands) or nrfjprog.
+- A powered board. The debugger does NOT power the board:
+    * JS1 pin 1 (VTref) is the board's VDD (3.0 V); the debugger only senses it.
+    * Power the board from USB-C (J2), or from the LiPo (J1) with the slide switch SW5 ON.
+
+
+2. SWD CONNECTOR - JS1 (2x5, 1.27 mm, Samtec FTSH-105-01-L-DV-K)
+------------------------------------------------------------------
+  Pin 1  VTref = VDD (3.0 V)        Pin 2  SWDIO
+  Pin 3  GND                        Pin 4  SWCLK
+  Pin 5  GND                        Pin 6  SWO   (nRF5340 P0.11 = TRACEDATA0/SWO)
+  Pin 7  key / NC                   Pin 8  NC
+  Pin 9  GND                        Pin 10 nRESET
+
+- Pin 1 is marked on the silkscreen. JS1 sits on the top side at the right edge, rotated 90 deg.
+- nRESET is shared by: JS1 pin 10, the RESET button SW3, and nPM1300 GPIO2 (through R3, 0 ohm).
+  If the debugger cannot connect, check nRESET is not being held low (see 6.3).
+
+
+3. FIRST POWER-UP CHECKLIST (before flashing anything)
+-------------------------------------------------------
+1. Check battery polarity BEFORE plugging in a LiPo. J1 pin 1 = battery + (to SW5), pin 2 = GND.
+   JST-PH battery leads are NOT standardised between vendors. Swap the crimps if needed.
+   There is no reverse-polarity protection on the board.
+2. Power from USB-C first, battery disconnected.
+3. Measure the test pads (bottom side, numbered grid labelled "TP" under the module):
+     TP1  VBAT      0 V without battery / battery voltage with SW5 ON
+     TP2  GND
+     TP4  VSYS      ~ VBUS (about 4.8-5 V) on USB; ~ battery voltage on battery (nPM1300 passes it through)
+     TP7  3V0       3.0 V  (nPM1300 BUCK2 - starts automatically, VSET2 = 150k)
+     TP10 3V0_SD    0 V    (BUCK1 is OFF at boot - VSET1 = GND; firmware enables it)
+     TP11 VDD       3.0 V  (module supply, from 3V0 through R8 = 0 ohm)
+   Other pads: TP3 I2S_SDIN, TP5 PDM_CLK, TP6 I2C_SDA, TP8 PDM_DIN, TP9 I2C_SCL,
+               TP12 I2S_BCLK, TP13 UART_TX, TP14 UART_RX, TP15 I2S_LRCK.
+4. The green power LED (D8) lights when VDD is up. It draws ~7 mA continuously (150 ohm). Raise
+   R1 (e.g. 1-2 kohm) or leave it unfitted on battery builds if that matters.
+5. The USB input current limit is 100 mA until firmware raises it (see 5.3). This is normal.
+
+
+4. FLASHING
+-----------
+4.1 Unlock / recover (do this once on a new board)
+    nRF5340 modules may ship with access-port protection (APPROTECT) enabled. If the debugger reports a
+    locked or protected device, recover it. This erases the flash of BOTH cores:
+        nrfutil device recover            (or: nrfjprog --recover)
+
+4.2 Build and flash (nRF Connect SDK, sysbuild)
+        west build -b <your_board>/nrf5340/cpuapp --sysbuild <app>
+        west flash                    (flashes the application AND network core images)
+    - Bluetooth needs the network-core image (hci_ipc / IPC radio). Sysbuild adds it when BT is enabled.
+    - Flashing only the app core leaves the radio without firmware.
+
+4.3 Custom board definition
+    Start from nrf5340dk as a template and apply the pin map in section 7. Remove the DK's LEDs,
+    buttons, QSPI flash and Arduino definitions. They do not exist on this board.
+
+4.4 Production lock (optional, last step only)
+    Re-enable APPROTECT for released units only after the firmware is final. Keep one unlocked board
+    for development.
+
+
+5. MANDATORY FIRMWARE SETTINGS (hardware depends on these)
+----------------------------------------------------------
+5.1 Crystal load capacitors (Fanstel BT40F datasheet)
+    The BT40F has no external crystal load caps. The internal capacitors must be set:
+      HFXO (32 MHz): 11 pF internal    LFXO (32.768 kHz): 7 pF internal
+    Older NCS (Kconfig, cpuapp prj.conf), as given by Fanstel:
+      CONFIG_SOC_ENABLE_LFXO=y
+      CONFIG_SOC_LFXO_CAP_INT_7PF=y
+      CONFIG_SOC_HFXO_CAP_INTERNAL=y
+      CONFIG_SOC_HFXO_CAP_INT_VALUE_X2=22      # 2 x 11 pF. Fanstel's example shows 25 = 12.5 pF,
+                                               # which is the BT40N value.
+    Newer NCS (devicetree), equivalent:
+      &hfxo { load-capacitors = "internal"; load-capacitance-femtofarad = <11000>; };
+      &lfxo { load-capacitors = "internal"; load-capacitance-femtofarad = <7000>; };
+    Wrong values put the radio off-frequency (poor or no BLE connection).
+
+5.2 nPM1300 PMIC - I2C address 0x6B (on the shared I2C bus, see 7)
+    Zephyr has nPM1300 drivers (regulators, charger, GPIO, LEDs). Configure them in devicetree:
+    a) NTC / R20: the board ships with R20 = 0 ohm (no battery thermistor).
+       -> Set BCHGDISABLESET.DISABLENTC = 1 (ignore NTC) and ADCNTCRSEL = 0 (no thermistor)
+          BEFORE enabling charging. Otherwise the charger reads "too hot" and will not charge.
+       -> If R20 is replaced by the 10k NTC (NCP18XH103F03RB, B=3380K): keep ADCNTCRSEL = 10K,
+          leave NTC enabled, and set the temperature limits for your cell.
+    b) Charger: set the charge current and termination voltage for YOUR LiPo (e.g. 4.20 V,
+       charge current <= 1C). The slide switch SW5 is rated 300 mA, so keep charge current
+       <= 300 mA.
+    c) USB input limit: default 100 mA. After USB attach, read the CC detection result and raise
+       VBUSINILIM0 (e.g. 500 mA for a standard port), then trigger the update task.
+    d) BUCK1 = 3V0_SD (SD card supply) is OFF at boot. Set BUCK1 output to 3.0 V and enable it before
+       using the SD card. Disable it to save power when the card is idle.
+    e) BUCK2 = 3V0 (main rail). Starts at 3.0 V from VSET2. Do not change or disable it - it powers
+       the MCU, mics, IMU and the PMIC's own I2C (VDDIO).
+    f) GPIO0 -> PMIC_INT (MCU P0.19): configure as interrupt output.
+       GPIO1 -> PMIC_POF (MCU P1.12): power-fail warning output.
+       GPIO2 -> nRESET: if used as a reset output it MUST be OPEN-DRAIN. Push-pull fights the RESET
+       button and the debugger. If unused, leave it as an input (default).
+    g) LEDs: LED0 = D3 red (error), LED1 = D2 green (charging). Anodes are on VSYS, and the
+       nPM1300 sinks a fixed current. Set the LED mode to charger/error indication or host-controlled.
+    h) Ship mode: pressing SHPHLD (SW4) wakes the PMIC from ship/hibernate.
+
+5.3 microSD (SPI, high-speed SPIM4)
+    SCK = P0.08, MOSI = P0.09, MISO = P0.10 (SPIM4 dedicated pins), CS = P0.12 (driven as GPIO).
+    Card detect SD_CD = P1.05 -> enable the internal PULL-UP (no external pull-up fitted).
+    Enable 3V0_SD (5.2 d) first, wait for the rail, then initialise the card.
+    While 3V0_SD is off, drive the SD lines low or set them high-Z. Do not drive them high, or the
+    card is back-powered through the 47k pull-ups.
+
+5.4 Microphones / audio
+    Body mics MK1/MK2 (bottom side, facing the skin): PDM straight into the nRF5340 PDM peripheral.
+      CLK = P1.00 (through R12, 33 ohm)   DATA = P1.01
+      MK1 L/R = VDD, MK2 L/R = GND -> stereo pair on one data line. MK1 data on the rising edge,
+      MK2 data on the falling edge.
+      PDM clock 1.0-3.2 MHz (CMM-4030DT range), e.g. 1.024-1.28 MHz for 16 kHz output.
+      Set PDM gain to the MAXIMUM (+20 dB). Gut sounds are quiet and the mic's full scale is
+      ~120 dB SPL, so at 0 dB gain the recordings sound very faint.
+    Ambient mics MK3/MK4 (top side): PDM -> ADAU7002 -> I2S into the nRF5340 I2S peripheral.
+      I2S: SCK/BCLK = P0.23, LRCK = P0.24, SDIN = P0.29 (MCK not used, nRF is the I2S master).
+      Format: I2S (ADAU7002 CONFIG tied to IOVDD), 32-bit slots, BCLK = 64 x fs.
+      The ADAU7002 clocks the mics at 64 x fs, so use fs >= 16 kHz (mic minimum clock 1.0 MHz).
+      ADAU7002 output is 20-bit with no gain. Apply digital gain in software.
+    The mics need ~50 ms after the clock starts before their data is valid.
+
+5.5 IMU - BMI270 (I2C address 0x68)
+    INT1 = P0.31, INT2 = P1.04. The BMI270 needs its configuration blob loaded at init (the Zephyr
+    driver does this). The IMU is on the BOTTOM side, so its X axis is mirrored compared with a
+    top-mounted part. Correct the axis signs in firmware.
+
+5.6 Clocks / debug extras
+    SWO trace: P0.11 only (TRACEDATA0). Set the pin to high drive if trace is unreliable.
+    UART logging: TX = P0.20 (TP13), RX = P0.22 (TP14), 3.0 V logic.
+
+
+6. TROUBLESHOOTING
+------------------
+6.1 Debugger sees no target: check TP11 VDD = 3.0 V, check the cable orientation (pin 1), and run
+    a recover (4.1).
+6.2 Board resets in a loop: check BOR / brown-out (battery low, USB limit still at 100 mA while
+    charging plus running).
+6.3 nRESET stuck low: nPM1300 GPIO2 configured push-pull low, or SW3 damaged. Configure GPIO2
+    as an input or open-drain.
+6.4 No BLE / weak BLE: crystal load capacitors (5.1), network core not flashed (4.2), or metal /
+    the body near the antenna (top-left corner of the board).
+6.5 Charger never starts: NTC not disabled (5.2 a), or battery voltage outside the charger window.
+6.6 SD card not detected: 3V0_SD not enabled, SD_CD pull-up not enabled, or CS not configured
+    as a GPIO.
+6.7 Silent / faint audio: PDM gain, wrong clock range (mics sleep below ~1 MHz), or the cone /
+    acoustic port blocked.
+
+
+7. MCU PIN MAP (BT40F pad -> nRF5340 pin -> function)
+------------------------------------------------------
+  Pad 14  RESET  nRESET             Pad 15  SWDCLK  SWCLK            Pad 16  SWDIO  SWDIO
+  Pad 12  P0.11  SWO                Pad B1  P0.19   PMIC_INT         Pad Z3  P1.12  PMIC_POF
+  Pad 1   P1.02  I2C_SDA            Pad 2   P1.03   I2C_SCL          (4.7k pull-ups to 3V0)
+  Pad C1  P0.31  IMU_INT1           Pad E0  P1.04   IMU_INT2
+  Pad A3  P0.08  SD_SCK             Pad 11  P0.09   SD_MOSI          Pad E6  P0.10  SD_MISO
+  Pad B5  P0.12  SD_CS              Pad E1  P1.05   SD_CD
+  Pad A5  P1.00  PDM_CLK (33R)      Pad D6  P1.01   PDM_DIN          (body mics)
+  Pad C4  P0.23  I2S_BCLK           Pad C3  P0.24   I2S_LRCK         Pad D4  P0.29  I2S_SDIN
+  Pad C5  P0.20  UART_TX            Pad D5  P0.22   UART_RX
+  Pad E2  P1.06  LED1 (D4 red)      Pad E3  P1.07   LED2 (D5 yellow) active HIGH, ~1.5-2 mA
+  Pad Z0  P1.09  LED3 (D6 orange)   Pad Z1  P1.10   LED4 (D7 green)
+  Pad Z2  P1.11  BTN1 (SW1)         Pad 13  P0.30   BTN2 (SW2)       active LOW, internal pull-up
+  Pad E4  D+  USB_DP                Pad E5  D-      USB_DN           (ESD: USBLC6-2SC6)
+  Pad F6  VBUS <- nPM1300 VBUSOUT (4.7 ohm + 4.7 uF) - USB detect for the nRF5340 USB device
+  Unused (not connected): P0.02-P0.07, P0.13-P0.18, P0.21, P0.25-P0.28, P1.08, P1.13-P1.15.
+
+Buttons: SW1 = BTN1, SW2 = BTN2, SW3 = RESET, SW4 = SHPHLD (nPM1300 ship-mode exit).
+Slide switch SW5 (left edge) connects or disconnects the battery from VBAT.

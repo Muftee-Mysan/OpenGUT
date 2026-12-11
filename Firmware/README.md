@@ -1,9 +1,22 @@
 # OpenGUT Firmware
 
-One firmware for the **OpenGUT_BT840F** PCB (Fanstel BT840F module, nRF52840). It records the two PDM microphones to the SD card, plays audio to the haptic actuator through the PCM5102A DAC, loops the microphones back to the actuator live, and talks to the **OpenGUT Live** Android app over Bluetooth LE.
+One firmware for every nRF52840 OpenGUT board (**v1, v2 and v3**, Fanstel BT840F module). It records the two PDM microphones to the SD card, plays audio to the haptic actuator through the PCM5102A DAC, loops the microphones back to the actuator live, and talks to the **OpenGUT Live** Android app over Bluetooth LE.
 
 - Built with **nRF Connect SDK (NCS) v3.2.1** (Zephyr 4.2)
-- Current version: see [`VERSION`](VERSION)
+- Current version: see [`VERSION`](VERSION); changes per release in [`../CHANGELOG.md`](../CHANGELOG.md)
+- Earlier firmware (March – May 2026) is kept in [`archive/`](archive)
+- The v4 / FYPv1 board (nRF5340) needs its own firmware, not written yet
+
+### Which file for which board
+The boards are wired differently, so each has its own build. Release files are named `OpenGUT-Firmware-vX.Y.Z-board-vN.hex`:
+
+| Board | Release file | Built with | Tested |
+|---|---|---|---|
+| [v3](../Hardware/v3) (current) | `…-board-v3.hex` | [`nrf52840dk_nrf52840.overlay`](nrf52840dk_nrf52840.overlay) (default) | Yes |
+| [v2](../Hardware/v2) | `…-board-v2.hex` | default + [`boards/opengut_v2.overlay`](boards/opengut_v2.overlay) | Yes (11 Dec 2026) |
+| [v1](../Hardware/v1) | `…-board-v1.hex` | default + [`boards/opengut_v1.overlay`](boards/opengut_v1.overlay) | Not yet |
+
+Not sure which board you have? Compare it with the pictures in [`../Hardware`](../Hardware). A file for the wrong board does no damage, but the microphones, SD card, audio and buttons will not work.
 
 ---
 
@@ -13,7 +26,7 @@ One firmware for the **OpenGUT_BT840F** PCB (Fanstel BT840F module, nRF52840). I
 - The OpenGUT PCB with a charged battery (or another supply on the battery connector)
 - An **nRF52840 DK** (used as the programmer) and its USB cable
 - The 10-pin 1.27 mm SWD cable (DK **Debug Out** → PCB **Debug In**)
-- `OpenGUT-Firmware-vX.Y.Z.hex` from the [latest release](https://github.com/Muftee-Mysan/OpenGUT/releases/latest)
+- The `.hex` for your board (see the table above) from the [latest release](https://github.com/Muftee-Mysan/OpenGUT/releases/latest)
 
 ### Wiring
 1. Plug the DK into your computer (the USB port next to the DK's power switch) and switch the DK **on**.
@@ -23,7 +36,7 @@ One firmware for the **OpenGUT_BT840F** PCB (Fanstel BT840F module, nRF52840). I
 ### Option A: nRF Connect for Desktop (graphical)
 1. Install [nRF Connect for Desktop](https://www.nordicsemi.com/Products/Development-tools/nRF-Connect-for-Desktop) and open the **Programmer** app.
 2. Select the DK in the device list (top left).
-3. **Add file** → choose `OpenGUT-Firmware-vX.Y.Z.hex`.
+3. **Add file** → choose `OpenGUT-Firmware-vX.Y.Z-board-vN.hex`.
 4. Click **Erase & write**. When it finishes, the PCB restarts: all four LEDs light briefly, then LED1 stays on.
 
 ### Option B: command line
@@ -31,11 +44,11 @@ Install the [nRF Util](https://www.nordicsemi.com/Products/Development-tools/nRF
 
 ```bash
 # nRF Util
-nrfutil device program --firmware OpenGUT-Firmware-vX.Y.Z.hex --options chip_erase_mode=ERASE_RANGES_TOUCHED_BY_FIRMWARE
+nrfutil device program --firmware OpenGUT-Firmware-vX.Y.Z-board-vN.hex --options chip_erase_mode=ERASE_RANGES_TOUCHED_BY_FIRMWARE
 nrfutil device reset
 
 # or nrfjprog
-nrfjprog --program OpenGUT-Firmware-vX.Y.Z.hex --sectorerase --verify --reset
+nrfjprog --program OpenGUT-Firmware-vX.Y.Z-board-vN.hex --sectorerase --verify --reset
 ```
 
 `--sectorerase` (or `ERASE_RANGES_TOUCHED_BY_FIRMWARE`) keeps the chip's UICR settings intact.
@@ -56,13 +69,18 @@ After a reset the board shows all LEDs for half a second, then **LED1** (Record 
 ## 2. Build from source
 
 1. Install **nRF Connect SDK v3.2.1** and its toolchain. The easiest way is [nRF Connect for VS Code](https://www.nordicsemi.com/Products/Development-tools/nRF-Connect-for-VS-Code): *Manage SDKs → v3.2.1*, *Manage toolchains → v3.2.1*.
-2. Build this folder for the board target **`nrf52840dk/nrf52840`**. The overlay [`nrf52840dk_nrf52840.overlay`](nrf52840dk_nrf52840.overlay) is applied automatically and maps everything to the OpenGUT PCB.
-   - **VS Code:** *Add build configuration* → board `nrf52840dk/nrf52840` → *Build*.
-   - **Command line** (from an NCS toolchain shell):
+2. Build this folder for the board target **`nrf52840dk/nrf52840`**. The overlay [`nrf52840dk_nrf52840.overlay`](nrf52840dk_nrf52840.overlay) is applied automatically and maps everything to the **v3** PCB. For v1 or v2, add that board's overlay on top:
+   - **VS Code:** *Add build configuration* → board `nrf52840dk/nrf52840`. For v1/v2, add `boards/opengut_v1.overlay` or `boards/opengut_v2.overlay` under *Extra Devicetree overlays*. Then *Build*.
+   - **Command line** (from an NCS toolchain shell, inside this folder):
      ```bash
-     west build -b nrf52840dk/nrf52840 -d build path/to/OpenGUT/Firmware
+     # v3 (default)
+     west build -b nrf52840dk/nrf52840 -d build_v3
+     # v2
+     west build -b nrf52840dk/nrf52840 -d build_v2 -- -DEXTRA_DTC_OVERLAY_FILE=boards/opengut_v2.overlay
+     # v1
+     west build -b nrf52840dk/nrf52840 -d build_v1 -- -DEXTRA_DTC_OVERLAY_FILE=boards/opengut_v1.overlay
      ```
-3. Flash with the DK wired as above: `west flash` (or *Flash* in VS Code). The image is `build/merged.hex`, the same file the releases provide.
+3. Flash with the DK wired as above: `west flash -d build_v3` (or *Flash* in VS Code). The image is `build_vN/merged.hex`, the same file the releases provide.
 
 ### Board notes (why the overlay looks the way it does)
 - **Regulators:** the PCB has no DC/DC inductors, so both regulators run in LDO mode (`&reg0` disabled, `&reg1` LDO). The chip runs in normal-voltage mode from the 3.0 V CPVDD LDO.
@@ -173,14 +191,28 @@ The app and the buttons control the same state; every change is pushed on Status
 
 ---
 
-## 5. Pin map (OpenGUT_BT840F, v3)
+## 5. Pin maps
 
-| Function | Pins |
-|---|---|
-| Debug | pad 15 SWCLK, pad 16 SWDIO, P1.00 SWO, P0.18 RESET |
-| Switches | P1.10 Switch 1, P0.11 Switch 2 |
-| LEDs | P1.11 LED 1, P1.12 LED 2, P1.13 LED 3, P1.14 LED 4 |
-| SD card (SPI) | P0.14 SCK, P1.03 MISO, P1.04 MOSI, P0.16 CS, P1.07 SW DETECT |
-| I2S DAC (PCM5102A) | P0.20 LRCLK, P0.15 SDOUT, P0.12 BCLK, P1.09 MCLK |
-| PDM mics | P0.21 CLOCK, P1.08 DATA (MK1 ambient = left, MK2 body = right) |
-| IMU (BHI360, not used by firmware) | P0.26 SDA, P0.27 SCL, P1.05, P1.06 |
+Differences from v3 are in **bold**.
+
+| Function | v3 (default overlay) | v2 (`boards/opengut_v2.overlay`) | v1 (`boards/opengut_v1.overlay`, untested) |
+|---|---|---|---|
+| Switch 1 (MODE) | P1.10 | **P1.02** | **P1.06** |
+| Switch 2 (START/STOP) | P0.11 | **P1.10** | **P0.28** |
+| LED 1 / 2 / 3 / 4 | P1.11 / P1.12 / P1.13 / P1.14 | **P1.14 / P1.13 / P1.12 / P1.11** | **P1.14 / P1.13 / P1.12 / P1.11** |
+| SD SCK | P0.14 | **P0.07** | P0.14 |
+| SD MOSI | P1.04 | **P1.06** | **P0.27** |
+| SD MISO | P1.03 | **P1.05** | **P0.26** |
+| SD CS | P0.16 | **P1.04** | P0.16 |
+| SD card detect | P1.07 | P1.07 | – |
+| I2S BCLK / LRCLK | P0.12 / P0.20 | P0.12 / P0.20 | P0.12 / P0.20 |
+| I2S SDOUT | P0.15 | **P0.21** | P0.15 |
+| I2S MCLK | P1.09 | P1.09 | **–** |
+| PDM CLOCK | P0.21 | **P1.08** | P0.21 |
+| PDM DATA | P1.08 | **P1.03** | P1.08 |
+| IMU (not used by firmware) | P0.26 SDA, P0.27 SCL, P1.05, P1.06 | P0.26 SDA, P0.27 SCL, P0.05 INT, P1.15 RESET | – |
+| Debug | pad 15 SWCLK, pad 16 SWDIO, P1.00 SWO, P0.18 RESET | same | same |
+
+On every board, MK1/MK2 share the PDM clock and data line (one on each edge). On v3, MK1 (ambient) is the left channel and MK2 (body) the right.
+
+The v1 and v2 overlays also move parts of the nRF52840 DK's default setup off pins the boards use: v2 keeps UART0 to TX/RX only (its RTS/CTS would land on the IMU interrupt and SD clock), and v1 disables I2C0 (its pins are the SD card's MOSI/MISO).

@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BS annotator</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <b>Bowel-sound annotator</b>
+  <label>Annotator <input id="annotator" size="10" placeholder="your name"></label>
+  <label>Recording <select id="recording"></select></label>
+  <button id="load">Load</button>
+  <button id="prevRec" title="previous recording">⏮</button>
+  <button id="nextRec" title="next recording">⏭</button>
+  <label title="train / test set of this recording for fine-tuning (shared by all annotators)">Set <select id="split">
+    <option value="">–</option><option value="train">train</option><option value="test">test</option></select></label>
+  <label title="labelling for training: model gate off, model scores hidden, so the labels are your own judgement"><input type="checkbox" id="labelMode"> labelling mode</label>
+  <span id="status"></span>
+  <span class="spacer"></span>
+  <span id="progress"></span>
+  <a id="export" href="#" download>Export CSV</a>
+  <button id="exportTrain" title="write the complete windows of all recordings as training labels (annotator/training_labels/)">Export training labels</button>
+</header>
+
+<div id="toolbar">
+  <button id="prev" title="previous window (←)">◀</button>
+  <span id="winInfo">–</span>
+  <button id="next" title="next window (→)">▶</button>
+  <button id="complete" title="mark this window completely labelled: every bowel sound in it decided (L)">☐ window complete</button>
+  <label>Window <select id="winLen">
+    <option>2</option><option>5</option><option selected>10</option><option>20</option><option>30</option><option>60</option>
+  </select> s</label>
+  <label>Go to <input id="goto" size="7" placeholder="mm:ss"></label>
+  <label title="← / → skip windows without detected events"><input type="checkbox" id="skipEmpty"> skip empty</label>
+  <span class="sep"></span>
+  <label>Amplitude ±<span id="scaleVal">–</span>
+    <input type="range" id="gain" min="-4.5" max="0" step="0.05" value="-2"></label>
+  <label title="scale to the loudest body sample in the window (0)"><input type="checkbox" id="auto" checked> auto</label>
+  <span class="sep"></span>
+  <label><input type="checkbox" id="showAmb" checked> ambient</label>
+  <label><input type="checkbox" id="showRej" checked> rejected</label>
+  <label title="FISC-net model score lane under the waveform (M)"><input type="checkbox" id="showModel" checked> model</label>
+  <label title="ambient lane scaled to its own peak (to see small ambient sounds)"><input type="checkbox" id="ambScale"> ambient own scale</label>
+  <label>Spectrogram <select id="specCh"><option value="body">body</option><option value="ambient">ambient</option></select>
+    to <select id="fmax">
+    <option>1000</option><option selected>1500</option><option>2000</option><option>4000</option><option>8000</option>
+  </select> Hz</label>
+  <label title="display only: spectral subtraction of each channel's background (median over the recording). The classifier always uses the raw signal. (D)">Denoise <select id="denoise">
+    <option value="0">off</option><option value="1">mild</option><option value="2">strong</option>
+  </select></label>
+  <span class="sep"></span>
+  <label>Play <select id="playCh">
+    <option value="body">body</option><option value="ambient">ambient</option><option value="both">both (L amb / R body)</option>
+  </select></label>
+  <button id="playWin" title="play window (space)">▶ window</button>
+  <button id="playEvt" title="play selected event (P)">▶ event</button>
+  <label title="after C / W jump to the next event"><input type="checkbox" id="advance" checked> auto-advance</label>
+</div>
+
+<canvas id="overview" height="46"></canvas>
+
+<main>
+  <section id="plots">
+    <div class="plotlabel">Waveform (80–2000 Hz band-pass; body <span class="body">red</span>, ambient
+      <span class="amb">blue</span>, same scale). Click an event to select; Shift+drag to add a missed sound.</div>
+    <canvas id="wave"></canvas>
+    <div class="plotlabel" id="specLabel">Body spectrogram</div>
+    <canvas id="spec"></canvas>
+    <div id="legend"></div>
+  </section>
+  <aside>
+    <div id="selected"></div>
+    <h3>Events in this window</h3>
+    <div id="eventList"></div>
+    <h3>Added (missed) sounds</h3>
+    <div id="addedList"></div>
+  </aside>
+</main>
+
+<footer>
+  Keys: <kbd>←</kbd>/<kbd>→</kbd> window · <kbd>J</kbd>/<kbd>K</kbd> next / previous event ·
+  <kbd>C</kbd> correct · <kbd>W</kbd> wrong · <kbd>X</kbd> clear ·
+  <kbd>1</kbd>–<kbd>5</kbd> true type SB MB CRS HS CS · <kbd>6</kbd> not a BS ·
+  <kbd>Space</kbd> play window · <kbd>P</kbd> play event · <kbd>+</kbd>/<kbd>−</kbd> amplitude · <kbd>0</kbd> auto ·
+  <kbd>A</kbd> ambient · <kbd>D</kbd> denoise off/mild/strong · <kbd>M</kbd> model lane · <kbd>L</kbd> window complete · <kbd>Del</kbd> delete added sound
+</footer>
+<script src="app.js"></script>
+</body>
+</html>

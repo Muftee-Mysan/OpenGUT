@@ -10,6 +10,7 @@ import 'package:mcumgr_flutter/models/firmware_upgrade_mode.dart';
 
 import '../ble_audio_manager.dart';
 import 'firmware_release.dart';
+import 'smp_client.dart';
 
 enum OtaPhase {
   idle,
@@ -39,12 +40,12 @@ class FirmwareUpdater extends ChangeNotifier {
 
   FirmwareUpdater(this.manager);
 
-  /// Phones only: the browser build can't run mcumgr reliably yet, and the
-  /// Windows app doesn't connect to the device.
+  /// Phones (mcumgr plugin) and the browser (smp_client.dart over Web
+  /// Bluetooth). The Windows app doesn't connect to the device.
   static bool get supported =>
-      !kIsWeb &&
-      (defaultTargetPlatform == TargetPlatform.android ||
-          defaultTargetPlatform == TargetPlatform.iOS);
+      kIsWeb ||
+      defaultTargetPlatform == TargetPlatform.android ||
+      defaultTargetPlatform == TargetPlatform.iOS;
 
   /// How long to keep trying to reconnect after the device restarts.
   /// MCUboot swaps the two images first, which takes a while on nRF52.
@@ -70,6 +71,7 @@ class FirmwareUpdater extends ChangeNotifier {
 
   bool _cancelled = false;
   mcumgr.FirmwareUpdateManager? _mcu;
+  SmpClient? _smp;
 
   void _set(OtaPhase phase, String message, {double? progress}) {
     _phase = phase;
@@ -80,7 +82,7 @@ class FirmwareUpdater extends ChangeNotifier {
 
   /// Reason the update can't start right now, or null if it can.
   String? blockedReason(FirmwareRelease release) {
-    if (!supported) return 'Firmware updates are only available in the phone app.';
+    if (!supported) return 'Firmware updates need the phone app or the browser version.';
     if (!manager.isConnected) return 'Connect to the device first.';
     if (manager.isRecording) return 'Stop the recording on the device first.';
     if (manager.isTransferring) return 'Wait until the file copy has finished.';
@@ -107,29 +109,35 @@ class FirmwareUpdater extends ChangeNotifier {
       final image = await _download(release);
       _check(release, image);
 
-      // Hand the link over to mcumgr. Audio stops anyway during the upload.
-      await manager.disconnect();
-      await Future.delayed(const Duration(milliseconds: 800));
-      _throwIfCancelled();
+      if (kIsWeb) {
+        // Browser: send it over the existing connection (smp_client.dart).
+        await _uploadWeb(device, image);
+      } else {
+        // Phone: hand the link over to mcumgr. Audio stops anyway during
+        // the upload.
+        await manager.disconnect();
+        await Future.delayed(const Duration(milliseconds: 800));
+        _throwIfCancelled();
 
-      await _upload(deviceId, image, release.sizeBytes);
-      await _releaseMcu();
+        await _upload(deviceId, image, release.sizeBytes);
+        await _releaseMcu();
+      }
 
       _set(OtaPhase.restarting,
           'Installing. The device restarts and swaps to the new firmware…');
       await Future.delayed(const Duration(seconds: 10));
 
-      await _reconnect(deviceId);
+      await _reconnectAny(device);
       _installedVersion = FwVersion.tryParse(manager.firmwareVersion);
 
       // The new firmware is on a trial boot until it confirms itself
       // (a few seconds after audio starts). If it can't, it resets and the
       // device comes back on the old version.
       if (_installedVersion == release.version &&
-          await _waitForConfirmed(deviceId) == false) {
+          await _waitConfirmedAny(deviceId) == false) {
         _set(OtaPhase.restarting, 'The device restarted again. Checking which firmware it runs…');
         await Future.delayed(const Duration(seconds: 10));
-        await _reconnect(deviceId);
+        await _reconnectAny(device);
         _installedVersion = FwVersion.tryParse(manager.firmwareVersion);
       }
 
@@ -149,6 +157,7 @@ class FirmwareUpdater extends ChangeNotifier {
       _set(OtaPhase.failed, 'Update failed: $e');
     } finally {
       await _releaseMcu();
+      await _releaseSmp();
     }
   }
 
@@ -163,6 +172,105 @@ class FirmwareUpdater extends ChangeNotifier {
   void reset() {
     if (running) return;
     _set(OtaPhase.idle, '');
+  }
+
+  // ── Browser (Web Bluetooth) ──────────────────────────────────────────────
+
+  /// Upload, mark for test, reset; all over the current connection.
+  Future<void> _uploadWeb(BluetoothDevice device, Uint8List image) async {
+    _set(OtaPhase.uploading, 'Sending firmware to the device…', progress: 0);
+    final smp = await SmpClient.open(device);
+    _smp = smp;
+    try {
+      await smp.uploadImage(
+        image,
+        isCancelled: () => _cancelled,
+        onProgress: (sent, total) => _set(
+          OtaPhase.uploading,
+          'Sending firmware to the device… '
+          '${(sent / 1024).toStringAsFixed(0)} / ${(total / 1024).toStringAsFixed(0)} KB',
+          progress: (sent / total).clamp(0.0, 1.0),
+        ),
+      );
+    } on SmpException catch (e) {
+      if (_cancelled) throw _Cancelled();
+      throw Exception(e.message);
+    }
+    _throwIfCancelled();
+
+    // The new image is in slot 1; ask for one trial boot of it.
+    final slots = await smp.readImages();
+    final fresh = slots.where((s) => s.slot == 1 && s.hash.isNotEmpty).toList();
+    if (fresh.isEmpty) throw Exception('the device did not keep the uploaded image');
+    await smp.testImage(fresh.first.hash);
+
+    _set(OtaPhase.uploading, 'Upload complete, restarting the device…', progress: 1);
+    await smp.reset();
+    await _releaseSmp();
+  }
+
+  /// The browser keeps permission for the device it was given, so it can
+  /// reconnect straight away (scanning would open the device chooser).
+  Future<void> _reconnectWeb(BluetoothDevice device) async {
+    _set(OtaPhase.reconnecting, 'Reconnecting to the device…');
+    final deadline = DateTime.now().add(reconnectTimeout);
+    Object? lastError;
+
+    while (DateTime.now().isBefore(deadline)) {
+      _throwIfCancelled();
+      try {
+        await manager.connectToDevice(device);
+        if (manager.isConnected) return;
+      } catch (e) {
+        lastError = e;
+      }
+      await Future.delayed(const Duration(seconds: 3));
+    }
+    throw Exception('the device did not come back after restarting '
+        '(${lastError ?? 'no answer'}). Turn it off and on, then connect '
+        'again and check the version.');
+  }
+
+  /// Like [_waitForConfirmed], over smp_client.dart.
+  Future<bool?> _waitForConfirmedWeb() async {
+    _set(OtaPhase.reconnecting, 'Checking that the new firmware starts correctly…');
+    final deadline = DateTime.now().add(const Duration(seconds: 45));
+    final device = manager.device;
+    if (device == null) return false;
+    try {
+      final smp = await SmpClient.open(device);
+      _smp = smp;
+      while (DateTime.now().isBefore(deadline)) {
+        _throwIfCancelled();
+        if (!manager.isConnected) return false;
+        try {
+          final slots = await smp.readImages();
+          if (slots.any((s) => s.active && s.confirmed)) return true;
+        } catch (_) {
+          if (!manager.isConnected) return false;
+        }
+        await Future.delayed(const Duration(seconds: 3));
+      }
+      return manager.isConnected ? null : false;
+    } on _Cancelled {
+      rethrow;
+    } catch (_) {
+      return manager.isConnected ? null : false;
+    } finally {
+      await _releaseSmp();
+    }
+  }
+
+  Future<void> _reconnectAny(BluetoothDevice device) =>
+      kIsWeb ? _reconnectWeb(device) : _reconnect(device.remoteId.str);
+
+  Future<bool?> _waitConfirmedAny(String deviceId) =>
+      kIsWeb ? _waitForConfirmedWeb() : _waitForConfirmed(deviceId);
+
+  Future<void> _releaseSmp() async {
+    final smp = _smp;
+    _smp = null;
+    await smp?.close();
   }
 
   // ── Steps ────────────────────────────────────────────────────────────────

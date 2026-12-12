@@ -81,6 +81,7 @@ class DeviceException implements Exception {
 const String kDisServiceUuid = '0000180a-0000-1000-8000-00805f9b34fb';
 const String kDisFirmwareRevUuid = '00002a26-0000-1000-8000-00805f9b34fb';
 const String kDisModelNumberUuid = '00002a24-0000-1000-8000-00805f9b34fb';
+const String kSmpServiceUuidWeb = '8d53dc1d-1db7-4cd3-868b-8a527460aa84';
 
 /// Highest sample rate the firmware can send; ring buffers are sized for it.
 const int kMaxSampleRateHz = 16000;
@@ -266,10 +267,14 @@ class BleAudioManager {
   Future<void> stopLiveAudio() => _command(kOpStreamStop);
 
   /// Sets the device clock (used to name recordings) to this phone's time.
+  /// Sets the device clock (used to name recordings) to this phone's time.
   Future<void> syncClock() {
     final now = DateTime.now();
+    final secs = now.millisecondsSinceEpoch ~/ 1000;
+    // Two 32-bit halves: browsers (dart2js) don't support setInt64.
     final args = ByteData(10)
-      ..setInt64(0, now.millisecondsSinceEpoch ~/ 1000, Endian.little)
+      ..setUint32(0, secs % 0x100000000, Endian.little)
+      ..setInt32(4, secs ~/ 0x100000000, Endian.little)
       ..setInt16(8, now.timeZoneOffset.inMinutes, Endian.little);
     return _command(kOpSetTime, args.buffer.asUint8List());
   }
@@ -455,19 +460,27 @@ class BleAudioManager {
 
   /// Completes when the scan has finished (timeout reached or stopped).
   Future<void> startScan({Duration timeout = const Duration(seconds: 10)}) async {
-    await _scanSubscription?.cancel();
+    // Browser: Chrome only opens its device chooser straight from a click,
+    // so nothing may be awaited before FlutterBluePlus.startScan.
+    final previous = _scanSubscription;
     _scanSubscription = FlutterBluePlus.scanResults.listen((results) {
       for (final result in results) {
         _deviceController.add(result.device);
       }
     });
+    unawaited(previous?.cancel());
 
     await FlutterBluePlus.startScan(
       withServices: [Guid(kAudioServiceUuid)],
+      // Browser only: other services the page may use (version / board,
+      // firmware updates). Without these, Chrome hides them.
+      webOptionalServices: [Guid(kDisServiceUuid), Guid(kSmpServiceUuidWeb)],
       timeout: timeout,
     );
+
     await FlutterBluePlus.isScanning.where((scanning) => !scanning).first;
   }
+  
 
   Future<void> stopScan() async {
     await FlutterBluePlus.stopScan();
@@ -522,6 +535,25 @@ class BleAudioManager {
     }
   }
 
+  /// Turns on notifications. Browsers on Windows can be slow on the first
+  /// connection (Windows reads all services first), so wait longer and
+  /// try twice.
+  /// Turns on notifications. In the browser, older flutter_blue_plus
+  /// versions turn them on but then wait for a confirmation Web Bluetooth
+  /// never sends, and time out. Notifications already work at that point,
+  /// so a timeout there is not an error.
+  Future<void> _notifyOn(BluetoothCharacteristic c) async {
+    if (!kIsWeb) {
+      await c.setNotifyValue(true);
+      return;
+    }
+    try {
+      await c.setNotifyValue(true, timeout: 2);
+    } catch (e) {
+      if (!'$e'.contains('Timed out')) rethrow; // a real error
+    }
+  }
+
   Future<void> _discoverAndSubscribe(BluetoothDevice device) async {
     final services = await device.discoverServices();
 
@@ -560,12 +592,12 @@ class BleAudioManager {
       );
       device.cancelWhenDisconnected(_notifySubscription!);
 
-      await dataChar.setNotifyValue(true);
+      await _notifyOn(dataChar);
 
       if (_responseChar != null) {
         _responseSubscription = _responseChar!.onValueReceived.listen(_onResponse);
         device.cancelWhenDisconnected(_responseSubscription!);
-        await _responseChar!.setNotifyValue(true);
+        await _notifyOn(_responseChar!);
       }
       if (statusChar != null) {
         await _subscribeStatus(device, statusChar);
@@ -581,7 +613,7 @@ class BleAudioManager {
       if (detectChar != null) {
         _detectSubscription = detectChar.onValueReceived.listen(_onDetection);
         device.cancelWhenDisconnected(_detectSubscription!);
-        await detectChar.setNotifyValue(true);
+        await _notifyOn(detectChar);
       }
       return;
     }
@@ -656,7 +688,7 @@ class BleAudioManager {
       BluetoothDevice device, BluetoothCharacteristic c) async {
     _statusSubscription = c.onValueReceived.listen(_onStatus);
     device.cancelWhenDisconnected(_statusSubscription!);
-    await c.setNotifyValue(true);
+    await _notifyOn(c);
 
     // Current state, in case a recording was already running on connect.
     _onStatus(await c.read());

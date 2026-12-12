@@ -204,22 +204,32 @@ class _AudioMonitorScreenState extends State<AudioMonitorScreen> {
     if (!mounted || !_manager.isConnected) return;
     setState(() => _firmwareUpdate = update);
 
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar(); // an old "available" banner
+
     // Mention it once per connection, unless the firmware page is open
     // (it reconnects by itself at the end of an update).
     if (update != null && !_firmwareScreenOpen) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      final bar = messenger.showSnackBar(
         SnackBar(
           content: Text('Firmware ${update.version} is available for the device.'),
           duration: Duration(seconds: 6),
           action: SnackBarAction(label: 'Update', onPressed: _openFirmware),
         ),
       );
+      // Newer Flutter keeps SnackBars with a button until tapped.
+      Future.delayed(const Duration(seconds: 6), () {
+        try {
+          bar.close();
+        } catch (_) {}
+      });
     }
   }
 
   Future<void> _openFirmware() async {
     if (_firmwareScreenOpen) return;
     _firmwareScreenOpen = true;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
     try {
       await Navigator.of(context).push(MaterialPageRoute<void>(
         builder: (_) => FirmwareUpdateScreen(manager: _manager),
@@ -229,7 +239,6 @@ class _AudioMonitorScreenState extends State<AudioMonitorScreen> {
     }
     if (mounted && _manager.isConnected) _checkFirmware();
   }
-
   // ── Actions ───────────────────────────────────────────────────────────────
 
   Future<void> _startScan() async {
@@ -240,13 +249,35 @@ class _AudioMonitorScreenState extends State<AudioMonitorScreen> {
       _foundDevices.clear();
     });
 
-    await _manager.startScan(timeout: Duration(seconds: 10));
+    try {
+      await _manager.startScan(timeout: Duration(seconds: 10));
+    } catch (e) {
+      if (!mounted) return;
+      final text = '$e';
+      setState(() {
+        _isScanning = false;
+        // Closing Chrome's device chooser isn't an error.
+        if (!text.contains('cancelled')) {
+          _connectError = kIsWeb
+              ? 'The browser could not search for the device. Check that '
+                  'Bluetooth is on, then click Find device again.'
+              : 'Could not search for the device: $e';
+        }
+      });
+      return;
+    }
 
     if (!mounted) return;
     setState(() {
       _isScanning = false;
       _scannedNothing = _foundDevices.isEmpty;
     });
+
+    // In the browser the device was already chosen in Chrome's list:
+    // connect straight away instead of asking for a second click.
+    if (kIsWeb && _foundDevices.length == 1 && !_manager.isConnected) {
+      await _connect(_foundDevices.first);
+    }
   }
 
   Future<void> _connect(BluetoothDevice device) async {

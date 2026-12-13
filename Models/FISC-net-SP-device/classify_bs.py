@@ -30,10 +30,17 @@ Detection:
   3. pulses less than 100 ms apart form one event (the SB rule above)
   4. threshold: with --reference (a recording with the device on still skin
      away from the abdomen, e.g. thigh.wav, same session and gain), that
-     recording's 99th-percentile level + --margin dB. Without it, 10 dB
-     above the running background (20th percentile over 5 s), which counts
-     more noise
-  5. rejected: events during which the ambient microphone is --ambient-db or
+     recording's 99th-percentile level + --margin dB. Without it (adaptive),
+     --bg-margin dB (default 10) above the running background: the
+     --bg-pct percentile (default 20) of the level over the last --bg-window
+     s (default 5), never below --bg-floor dB if given. This follows each
+     recording's own gain and background, so no same-session reference is
+     needed; a longer window (20-30 s) keeps long events (CRS) from raising
+     the background under themselves
+  5. rejected: events with a raw sample on either microphone at --clip-level
+     of full scale or more, within 20 ms (clipped: a knock on the device or
+     handling; bowel sounds peak far lower, and clipping adds false harmonics);
+     events during which the ambient microphone is --ambient-db or
      more above its background for 30 % of the time or more (outside sound);
      events up to 100 ms that coincide with a click of --click-db dB on the
      ambient microphone at 1-6 kHz (typing, tapping: they reach the body
@@ -133,9 +140,21 @@ def level_db(x):
 
 
 def running_pct(level, pct, seconds=5.0):
-    coarse = level[::4]
-    bg = percentile_filter(coarse, pct, size=int(seconds * FPS / 4) | 1, mode="nearest")
-    return np.repeat(bg, 4)[:len(level)]
+    # decimate so the window spans ~500 points (step 4 up to 5 s, as before):
+    # long windows stay fast and the background changes slowly anyway
+    step = max(4, int(round(seconds * FPS / 500)))
+    coarse = level[::step]
+    bg = percentile_filter(coarse, pct, size=int(seconds * FPS / step) | 1, mode="nearest")
+    return np.repeat(bg, step)[:len(level)]
+
+
+def adaptive_threshold(level, args):
+    """Running background (--bg-pct percentile over --bg-window s) + --bg-margin
+    dB, never below --bg-floor dB if given."""
+    thr = running_pct(level, args.bg_pct, args.bg_window) + args.bg_margin
+    if args.bg_floor is not None:
+        thr = np.maximum(thr, args.bg_floor)
+    return thr
 
 
 def runs(mask):
@@ -216,7 +235,7 @@ def detect(body, ambient, args, ref_thr, scores=None):
     x = bandpass(body)
     level = level_db(x)
     n = len(level)
-    thr = np.full(n, ref_thr) if ref_thr is not None else running_pct(level, 20) + 10
+    thr = np.full(n, ref_thr) if ref_thr is not None else adaptive_threshold(level, args)
     _, p = welch(x, SR, window="hann", nperseg=4096, nfft=NFFT)
     response_db = 10 * np.log10(p + 1e-20)
     amb_rise = click_rise = None
@@ -228,6 +247,16 @@ def detect(body, ambient, args, ref_thr, scores=None):
         # rule fired at 13-25 % of random moments); now ~1 % on quiet recordings at 9 dB
         hi = level_db(bandpass(ambient, (1000, 6000)))[:n]
         click_rise = np.convolve(hi - running_pct(hi, 50), np.ones(4) / 4, "same")
+
+    # clipping: raw samples (before the band-pass, which hides the flat tops) at or above
+    # --clip-level of full scale on either microphone, marked per level frame
+    clipped = np.zeros(n, dtype=bool)
+    clip_level = getattr(args, "clip_level", None)
+    if clip_level is not None and clip_level > 0:
+        for raw in (body, ambient):
+            if raw is not None:
+                idx = np.flatnonzero(np.abs(raw) >= clip_level) // HOP
+                clipped[idx[idx < n]] = True
 
     skip = int(args.skip_start * FPS)
     pulses = [(s, e) for s, e in find_pulses(level, thr) if s >= skip]
@@ -244,7 +273,7 @@ def detect(body, ambient, args, ref_thr, scores=None):
                  and click_rise[near].max() >= args.click_db)
         model_peak = ms.event_peak(scores, s / FPS, e / FPS) if scores is not None else float("nan")
         gate = scores is not None and args.model_thr is not None and model_peak < args.model_thr   # NaN: kept
-        reason = ("ambient" if amb_frac >= 0.3 else "click" if click else
+        reason = ("clipped" if clipped[near].any() else "ambient" if amb_frac >= 0.3 else "click" if click else
                   "too long" if duration > args.max_dur else "model" if gate else "")
         kind, f0, score = classify(event, x, response_db, args) if not reason else ("", float("nan"), float("nan"))
         rows.append({"start_s": s / FPS, "end_s": e / FPS, "duration_s": duration, "n_pulses": len(event),
@@ -323,7 +352,8 @@ def analyze(path, args, ref_thr):
     summary.update({"rejected_ambient": sum(r["rejected"] == "ambient" for r in rows),
                     "rejected_click": sum(r["rejected"] == "click" for r in rows),
                     "rejected_too_long": sum(r["rejected"] == "too long" for r in rows),
-                    "rejected_model": sum(r["rejected"] == "model" for r in rows), "clicks": clicks,
+                    "rejected_model": sum(r["rejected"] == "model" for r in rows),
+                    "rejected_clipped": sum(r["rejected"] == "clipped" for r in rows), "clicks": clicks,
                     "threshold": "reference" if ref_thr is not None else "relative"})
     return summary
 
@@ -341,10 +371,21 @@ def make_parser():
     parser.add_argument("--reference", default=None,
                         help="Recording on still skin away from the abdomen (e.g. data/thigh.wav), same session")
     parser.add_argument("--margin", type=float, default=2.0, help="dB above the reference's 99th percentile")
+    parser.add_argument("--bg-window", type=float, default=5.0,
+                        help="Adaptive threshold (no --reference): running background window, s")
+    parser.add_argument("--bg-pct", type=float, default=20.0,
+                        help="Adaptive threshold: percentile of the level taken as the background")
+    parser.add_argument("--bg-margin", type=float, default=10.0,
+                        help="Adaptive threshold: dB above the running background")
+    parser.add_argument("--bg-floor", type=float, default=None,
+                        help="Adaptive threshold: never below this level, dB (default none)")
     parser.add_argument("--ambient-db", type=float, default=10.0, help="Ambient rise (dB) marking outside sound")
     parser.add_argument("--click-db", type=float, default=9.0,
                         help="Reject events up to 100 ms that coincide (+-20 ms) with a click this many dB on the "
                              "ambient microphone at 1-6 kHz, 10 ms average (typing, tapping); negative switches it off")
+    parser.add_argument("--clip-level", type=float, default=0.99,
+                        help="Reject events with a raw sample at this fraction of full scale or more on either "
+                             "microphone (clipping); negative switches it off")
     parser.add_argument("--sb-max", type=float, default=0.06, help="Longest pulse counted as a burst, s")
     parser.add_argument("--min-pulse", type=float, default=0.008, help="Shorter pulses are clicks, dropped, s")
     parser.add_argument("--harmonic-db", type=float, default=6.0, help="Harmonic test threshold, dB")
@@ -372,18 +413,20 @@ if __name__ == "__main__":
         ref_thr = reference_threshold(args.reference, args)
         print(f"Threshold {ref_thr:.1f} dB = 99th percentile of {os.path.basename(args.reference)} + {args.margin:g} dB")
     else:
-        print("No --reference: threshold 10 dB above the running background (counts more noise)")
+        floor = f", at least {args.bg_floor:g} dB" if args.bg_floor is not None else ""
+        print(f"No --reference: adaptive threshold {args.bg_margin:g} dB above the running background "
+              f"({args.bg_pct:g}th percentile over {args.bg_window:g} s{floor})")
 
     summaries = []
     print(f"\n{'recording':30s} {'min':>5s} {'BS':>5s} {'/min':>5s}  " + " ".join(f"{t:>10s}" for t in TYPES)
-          + f" {'rej amb/click/long/model':>24s}")
+          + f" {'rej amb/click/long/model/clip':>29s}")
     for path in args.recordings:
         s = analyze(path, args, ref_thr)
         summaries.append(s)
         print(f"{s['recording'][:30]:30s} {s['minutes']:5.1f} {s['bs']:5d} {s['bs_per_min']:5.1f}  "
               + " ".join(f"{s[t]:4d} ({s[t + '_pct']:3.0f}%)" for t in TYPES)
               + f" {s['rejected_ambient']:5d}/{s['rejected_click']:d}/{s['rejected_too_long']:d}"
-              f"/{s['rejected_model']:d}")
+              f"/{s['rejected_model']:d}/{s['rejected_clipped']:d}")
     print(f"{'paper (Du et al. 2018)':30s} {'':5s} {'':5s} {'':5s}  "
           + " ".join(f"{'':4s} ({PAPER[t]:3.0f}%)" if t in PAPER else f"{'-':>10s}" for t in TYPES))
     with open(os.path.join(args.out, "summary.csv"), "w", newline="") as f:

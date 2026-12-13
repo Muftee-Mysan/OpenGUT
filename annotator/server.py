@@ -599,7 +599,7 @@ manifest.csv          recording, audio path, split (train / test / empty = not a
 
 A reviewed event is a bowel sound when its true type is SB/MB/CRS/HS/CS; without a true type, C on a kept
 event (or W on a rejected one) means bowel sound, C on a rejected event (or W on a kept one) means not.
-Added (missed) sounds are bowel sounds. Unreviewed events rejected as ambient / click / too long count as
+Added (missed) sounds are bowel sounds. Unreviewed events rejected as clipped / ambient / click / too long count as
 not a bowel sound.
 """
 
@@ -686,7 +686,8 @@ def main():
     ap.add_argument("--port", type=int, default=8000)
     ap.add_argument("--data", default=os.path.join(DEVICE, "data"), help="Folder with the WAV recordings")
     ap.add_argument("--reference", default=os.path.join(DEVICE, "data", "thigh.wav"),
-                    help="Still-thigh recording for the absolute threshold ('none' for the relative threshold)")
+                    help="Still-thigh recording for the absolute threshold ('none' for the adaptive threshold, "
+                         "set with --bg-window / --bg-pct / --bg-margin / --bg-floor)")
     own, rest = ap.parse_known_args()
     args = cb.make_parser().parse_args(["_"] + rest)
     if args.click_db is not None and args.click_db < 0:

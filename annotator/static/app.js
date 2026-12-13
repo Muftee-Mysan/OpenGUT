@@ -564,7 +564,7 @@ function windowComplete() {
 }
 function undecidedIn(a, b) {
   // events that must be decided before a window counts as complete: every kept event and every
-  // "model" rejection (the model's opinion must not become a label); ambient / click / too long
+  // "model" rejection (the model's opinion must not become a label); clipped / ambient / click / too long
   // rejections left alone count as "not BS"
   return S.rec.events.filter((e) => e.end_s > a && e.start_s < b && (!e.rejected || e.rejected === "model")
     && !(S.ann.events[e.id] && (S.ann.events[e.id].verdict || S.ann.events[e.id].true_type)));
@@ -795,7 +795,7 @@ window.addEventListener("resize", () => { if (S.data) showWindow(); });
 
 // legend
 $("legend").innerHTML = ["SB", "MB", "CRS", "HS", "CS", "UNC"].map((t) => `<span><i style="background:${COLORS[t]}"></i>${t}</span>`).join("")
-  + '<span><i style="background:#9e9e9e"></i>rejected (ambient / click / too long / model)</span>'
+  + '<span><i style="background:#9e9e9e"></i>rejected (clipped / ambient / click / too long / model)</span>'
   + '<span><i style="background:#e91e63"></i>added (missed)</span>'
   + '<span><i style="background:#2e7d32"></i>marked correct</span><span><i style="background:#c62828"></i>marked wrong</span>';
 

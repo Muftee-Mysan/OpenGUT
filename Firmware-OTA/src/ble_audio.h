@@ -7,6 +7,8 @@
 #include <zephyr/kernel.h>
 #include <zephyr/bluetooth/uuid.h>
 
+#include "bs_classify.h"
+
 /*
  * OpenGUT GATT service, protocol version 2. UUIDs and formats must match
  * ble_audio_manager.dart in the app.
@@ -26,6 +28,10 @@
  *   ...ac2  Response  notify  [opcode][result][payload]: result 0 = done,
  *                             RESULT_MORE = one of several entries / data,
  *                             else the errno number.
+ *   ...ac3  Events    read,   bowel-sound events from the board's feature-
+ *                     notify  based classifier (bs_classify.c), one message
+ *                             per event, layout below. Reading gives the
+ *                             last message (session totals) after connecting.
  *
  * Live audio packets:
  *   bytes 0..1 : u16 LE index of the first frame in this packet
@@ -44,6 +50,10 @@
     BT_UUID_128_ENCODE(0x12345678, 0x1234, 0x1234, 0x1234, 0x123456789ac1)
 #define BT_UUID_AUDIO_RESPONSE_VAL \
     BT_UUID_128_ENCODE(0x12345678, 0x1234, 0x1234, 0x1234, 0x123456789ac2)
+#define BT_UUID_AUDIO_EVENTS_VAL \
+    BT_UUID_128_ENCODE(0x12345678, 0x1234, 0x1234, 0x1234, 0x123456789ac3)
+
+/* Events message layout: BS_MSG_* in bs_classify.h. */
 
 #define PROTOCOL_VERSION     2
 
@@ -64,7 +74,14 @@
  *                    then         [result][u16 LE count]
  *   READ_FILE     [path] -> data: [RESULT_MORE][u32 LE offset][bytes]
  *                           then  [result][u32 LE total bytes]
- *   CANCEL_READ   -> the running READ_FILE ends with ECANCELED
+ *   CANCEL_READ   -> the running READ_FILE / ANALYZE_FILE ends with ECANCELED
+ *   ANALYZE_FILE  [path] -> the board's bowel-sound classifier runs on the
+ *                    WAV file (16 kHz, 16-bit); refused with EBUSY while the
+ *                    mics are on (recording / live audio):
+ *                    progress: [RESULT_MORE][0][u32 LE done ms][u32 LE total ms]
+ *                    events:   [RESULT_MORE][1][event message, BS_MSG_LEN bytes]
+ *                    then      [result][u32 LE ms analysed][u32 LE events]
+ *                              [u16 LE x 6 kept events per type, SB..UNC]
  */
 #define OP_REC_START         0x01
 #define OP_REC_STOP          0x02
@@ -74,6 +91,7 @@
 #define OP_LIST_FILES        0x20
 #define OP_READ_FILE         0x21
 #define OP_CANCEL_READ       0x22
+#define OP_ANALYZE_FILE      0x23
 
 #define RESULT_MORE          0xFF
 
@@ -141,5 +159,12 @@ void ble_audio_set_recording_since(int64_t uptime_ms);
 
 /* File transfer running (sets STATUS_TRANSFER). */
 void ble_audio_set_transfer(bool active);
+
+/* ---- Bowel-sound events ---- */
+
+/* Keep msg (BS_MSG_LEN bytes) for reading and notify it if the app
+ * listens. Never blocks; an event the link has no room for is dropped
+ * (the totals in the next message are still right). */
+void ble_audio_send_event(const uint8_t *msg);
 
 #endif /* BLE_AUDIO_H */

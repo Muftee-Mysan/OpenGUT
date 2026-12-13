@@ -40,6 +40,7 @@ static struct bt_uuid_128 format_char_uuid   = BT_UUID_INIT_128(BT_UUID_AUDIO_FO
 static struct bt_uuid_128 status_char_uuid   = BT_UUID_INIT_128(BT_UUID_AUDIO_STATUS_VAL);
 static struct bt_uuid_128 control_char_uuid  = BT_UUID_INIT_128(BT_UUID_AUDIO_CONTROL_VAL);
 static struct bt_uuid_128 response_char_uuid = BT_UUID_INIT_128(BT_UUID_AUDIO_RESPONSE_VAL);
+static struct bt_uuid_128 events_char_uuid   = BT_UUID_INIT_128(BT_UUID_AUDIO_EVENTS_VAL);
 
 K_MSGQ_DEFINE(pcm_q, sizeof(struct stream_block), QUEUE_DEPTH, 4);
 K_MSGQ_DEFINE(cmd_q, sizeof(struct ble_cmd), 8, 1);
@@ -49,6 +50,10 @@ K_MUTEX_DEFINE(response_lock);
 static volatile bool audio_notify_enabled;
 static volatile bool status_notify_enabled;
 static volatile bool response_notify_enabled;
+static volatile bool events_notify_enabled;
+
+/* Last bowel-sound event message (read by the app after connecting). */
+static uint8_t last_event[BS_MSG_LEN];
 static atomic_t cancel_read;
 
 /* Status (see ble_audio.h). */
@@ -124,6 +129,19 @@ static void response_ccc_changed(const struct bt_gatt_attr *attr, uint16_t value
     response_notify_enabled = (value == BT_GATT_CCC_NOTIFY);
 }
 
+static void events_ccc_changed(const struct bt_gatt_attr *attr, uint16_t value)
+{
+    ARG_UNUSED(attr);
+    events_notify_enabled = (value == BT_GATT_CCC_NOTIFY);
+}
+
+static ssize_t read_events(struct bt_conn *conn, const struct bt_gatt_attr *attr,
+                           void *buf, uint16_t len, uint16_t offset)
+{
+    return bt_gatt_attr_read(conn, attr, buf, len, offset,
+                             last_event, sizeof(last_event));
+}
+
 static ssize_t read_format(struct bt_conn *conn, const struct bt_gatt_attr *attr,
                            void *buf, uint16_t len, uint16_t offset)
 {
@@ -167,6 +185,7 @@ static ssize_t write_control(struct bt_conn *conn, const struct bt_gatt_attr *at
 
     case OP_LIST_FILES:
     case OP_READ_FILE:
+    case OP_ANALYZE_FILE:
         /* SD card work runs on the file service thread. */
         if (k_msgq_put(&file_q, &cmd, K_NO_WAIT) != 0) {
             return BT_GATT_ERR(BT_ATT_ERR_PREPARE_QUEUE_FULL);
@@ -197,10 +216,12 @@ static ssize_t write_control(struct bt_conn *conn, const struct bt_gatt_attr *at
  *   [6] status decl    [7] status value    [8] status CCC
  *   [9] control decl   [10] control value
  *   [11] response decl [12] response value [13] response CCC
+ *   [14] events decl   [15] events value   [16] events CCC
  */
 #define ATTR_AUDIO     2
 #define ATTR_STATUS    7
 #define ATTR_RESPONSE  12
+#define ATTR_EVENTS    15
 
 BT_GATT_SERVICE_DEFINE(audio_svc,
     BT_GATT_PRIMARY_SERVICE(&audio_service_uuid),
@@ -224,6 +245,11 @@ BT_GATT_SERVICE_DEFINE(audio_svc,
     BT_GATT_CHARACTERISTIC(&response_char_uuid.uuid, BT_GATT_CHRC_NOTIFY,
                            BT_GATT_PERM_NONE, NULL, NULL, NULL),
     BT_GATT_CCC(response_ccc_changed, BT_GATT_PERM_READ | BT_GATT_PERM_WRITE),
+
+    BT_GATT_CHARACTERISTIC(&events_char_uuid.uuid,
+                           BT_GATT_CHRC_READ | BT_GATT_CHRC_NOTIFY,
+                           BT_GATT_PERM_READ, read_events, NULL, NULL),
+    BT_GATT_CCC(events_ccc_changed, BT_GATT_PERM_READ | BT_GATT_PERM_WRITE),
 );
 
 static void audio_disconnected(struct bt_conn *conn, uint8_t reason)
@@ -233,6 +259,7 @@ static void audio_disconnected(struct bt_conn *conn, uint8_t reason)
     audio_notify_enabled = false;
     status_notify_enabled = false;
     response_notify_enabled = false;
+    events_notify_enabled = false;
     atomic_set(&cancel_read, 1);   /* stop any file transfer */
 }
 
@@ -399,6 +426,25 @@ void ble_audio_set_transfer(bool active)
     notify_status();
     if (status_running()) {
         k_work_reschedule(&status_work, K_MSEC(STATUS_PERIOD_MS));
+    }
+}
+
+/* ---- Bowel-sound events ---------------------------------------------------- */
+
+void ble_audio_send_event(const uint8_t *msg)
+{
+    memcpy(last_event, msg, sizeof(last_event));
+
+    struct bt_conn *conn = ble_app_get_conn();
+
+    if (conn == NULL || !events_notify_enabled ||
+        bt_gatt_get_mtu(conn) < BS_MSG_LEN + ATT_OVERHEAD) {
+        return;
+    }
+    int err = bt_gatt_notify(conn, &audio_svc.attrs[ATTR_EVENTS], msg, BS_MSG_LEN);
+
+    if (err) {
+        LOG_DBG("Event notify failed: %d", err);
     }
 }
 

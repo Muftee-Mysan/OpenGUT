@@ -11,6 +11,10 @@
  * There are no buttons. A recording keeps going if the phone disconnects;
  * live audio stops when the phone disconnects.
  *
+ * While the mics are on, bs_classify.c finds bowel sounds in them and sorts
+ * them into types (signal features only, no ML); each event goes to the
+ * app on the Events characteristic (see ble_audio.h).
+ *
  * LED 1:  slow blink = idle, fast blink = live audio, on = recording.
  *
  * Firmware updates: see ota.c. A new image confirms itself after the
@@ -29,6 +33,7 @@
 #include "audio_capture.h"
 #include "ble_app.h"
 #include "ble_audio.h"
+#include "bs_classify.h"
 #include "dev_clock.h"
 #include "ota.h"
 #include "sd_recorder.h"
@@ -131,20 +136,78 @@ static void publish(int result)
                              : (streaming ? DEV_LED_STREAMING : DEV_LED_IDLE));
 }
 
+/* ---- Bowel-sound classifier (bs_classify.c) --------------------------------- */
+
+static uint8_t bs_session;
+static uint32_t bs_seq;
+static uint16_t bs_kept[BS_TYPE_COUNT];
+static uint32_t bs_samples;           /* analysed this session */
+
+static void on_bs_event(const struct bs_event *ev, void *user)
+{
+    ARG_UNUSED(user);
+    uint8_t m[BS_MSG_LEN];
+
+    if (ev->reject == BS_KEPT && ev->type < BS_TYPE_COUNT) {
+        bs_kept[ev->type]++;
+    }
+    bs_pack_event(m, ev, bs_session, ++bs_seq,
+                  (uint32_t)((uint64_t)bs_samples * 1000U / BS_SAMPLE_RATE), bs_kept);
+    ble_audio_send_event(m);
+
+    if (ev->reject == BS_KEPT) {
+        LOG_INF("BS %s at %u ms, %u ms, %u pulse(s)", bs_type_name(ev->type),
+                ev->start_ms, ev->duration_ms, ev->n_pulses);
+    } else {
+        LOG_DBG("BS rejected (%s) at %u ms", bs_reject_name(ev->reject), ev->start_ms);
+    }
+}
+
+static void bs_start(void)
+{
+    if (++bs_session == 0) {
+        bs_session = 1;               /* 0 is used for file analysis */
+    }
+    bs_seq = 0;
+    bs_samples = 0;
+    memset(bs_kept, 0, sizeof(bs_kept));
+    bs_reset(NULL, on_bs_event, NULL);
+}
+
+/* ---- Microphones -------------------------------------------------------------- */
+
 /* Mics on when the first of recording / live audio starts. */
 static int mics_needed(void)
 {
     if (recording || streaming) {
         return 0;                   /* already running */
     }
-    return audio_capture_start();
+    if (!bs_claim(BS_OWNER_LIVE)) {
+        return -EBUSY;              /* the app is analysing a file */
+    }
+    int err = audio_capture_start();
+
+    if (err) {
+        bs_release(BS_OWNER_LIVE);
+        return err;
+    }
+    bs_start();
+    return 0;
+}
+
+/* Mics off (also after an error): the classifier reports its last event. */
+static void mics_off(void)
+{
+    audio_capture_stop();
+    bs_flush();
+    bs_release(BS_OWNER_LIVE);
 }
 
 /* Mics off when neither is on any more. */
 static void mics_release(void)
 {
     if (!recording && !streaming) {
-        audio_capture_stop();
+        mics_off();
     }
 }
 
@@ -155,6 +218,9 @@ static int start_recording(void)
 {
     if (recording) {
         return 0;
+    }
+    if (!streaming && bs_owner_now() == BS_OWNER_FILE) {
+        return -EBUSY;              /* analysing a file: no empty WAV */
     }
 
     int err = sd_recorder_start(rec_name, sizeof(rec_name));
@@ -272,6 +338,10 @@ static void handle_command(const struct ble_cmd *cmd)
 static void process_block(const struct audio_block *blk)
 {
     static struct stream_block out;
+
+    /* bowel-sound classifier, whatever the mics are on for */
+    bs_process(blk->s, AUDIO_BLOCK_FRAMES);
+    bs_samples += AUDIO_BLOCK_FRAMES;
 
     if (recording) {
         int err = sd_recorder_write(blk);
@@ -404,7 +474,7 @@ int main(void)
                 ble_audio_set_recording_since(0);
             }
             streaming = false;
-            audio_capture_stop();
+            mics_off();
             publish(err);
             continue;
         }

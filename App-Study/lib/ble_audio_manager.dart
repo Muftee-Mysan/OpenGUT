@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'audio_ring_buffer.dart';
+import 'bs_events.dart';
 import 'detection.dart';
 import 'lac_decoder.dart';
 import 'phone_recorder.dart';
@@ -16,6 +17,7 @@ const String kAudioStatusUuid  = '12345678-1234-1234-1234-123456789abf';
 const String kAudioDetectUuid  = '12345678-1234-1234-1234-123456789ac0';
 const String kAudioControlUuid = '12345678-1234-1234-1234-123456789ac1';
 const String kAudioResponseUuid = '12345678-1234-1234-1234-123456789ac2';
+const String kAudioEventsUuid = '12345678-1234-1234-1234-123456789ac3';
 
 /// Protocol version this app speaks (Format byte 8; see ble_audio.h).
 const int kProtocolVersion = 2;
@@ -35,6 +37,7 @@ const int kOpSetTime = 0x10;
 const int kOpListFiles = 0x20;
 const int kOpReadFile = 0x21;
 const int kOpCancelRead = 0x22;
+const int kOpAnalyzeFile = 0x23;
 
 /// Response result byte: one of several entries / data chunks.
 const int kResultMore = 0xFF;
@@ -139,11 +142,17 @@ class BleAudioManager {
   final Map<int, Completer<List<int>>> _pending = {};
   _FileListJob? _listJob;
   _DownloadJob? _download;
+  _AnalyzeJob? _analyze;
+
+  /// Results of [analyzeRecording], by recording (kept while the app runs).
+  final Map<String, BsFileResult> bsFileResults = {};
+  static String bsFileKey(SdRecording rec) => '${rec.path}|${rec.sizeBytes}';
   StreamSubscription<List<int>>? _responseSubscription;
 
   StreamSubscription<List<int>>? _notifySubscription;
   StreamSubscription<List<int>>? _statusSubscription;
   StreamSubscription<List<int>>? _detectSubscription;
+  StreamSubscription<List<int>>? _bsSubscription;
   StreamSubscription<BluetoothConnectionState>? _connectionSubscription;
   StreamSubscription<List<ScanResult>>? _scanSubscription;
 
@@ -155,6 +164,25 @@ class BleAudioManager {
   final _detectController     = StreamController<DetectionResult>.broadcast();
   final _stateController      = StreamController<int>.broadcast();
   final _recFileController    = StreamController<String>.broadcast();
+  final _bsController         = StreamController<BsEvent>.broadcast();
+
+  // ── Bowel sounds from the board's feature-based classifier ────────────────
+
+  /// The connected firmware has the Events characteristic (3.1.0+).
+  bool hasBsEvents = false;
+
+  /// The connected firmware has the older ML model (Detect characteristic).
+  bool hasModelDetection = false;
+
+  /// Latest events of the current / last session, oldest first.
+  final List<BsEvent> bsEvents = [];
+  static const int _maxBsEvents = 100;
+
+  /// Last message from the board (session totals), or null.
+  BsEvent? bsLatest;
+
+  /// Emits every new event.
+  Stream<BsEvent> get bsEventStream => _bsController.stream;
 
   /// Recent results from the board's bowel-sound model, oldest first.
   final List<DetectionResult> detectionHistory = [];
@@ -248,7 +276,9 @@ class BleAudioManager {
       case -28: // ENOSPC
         return 'The SD card is full.';
       case -16: // EBUSY
-        return 'Stop the recording first.';
+        return 'The device is busy: stop recording and live sound first, or wait for the running analysis.';
+      case -140: // ECANCELED
+        return 'Cancelled.';
       case -2: // ENOENT
         return 'The file is no longer on the SD card.';
       case -61: // ENODATA
@@ -310,6 +340,34 @@ class BleAudioManager {
     }
   }
 
+  /// Runs the board's bowel-sound classifier on a recording on the SD card
+  /// (firmware 3.2.0+). The board reads the file itself: nothing is copied.
+  /// [onProgress] gets (ms analysed, total ms); [onEvent] each event as it
+  /// is found. Not possible while recording or live sound is on.
+  Future<BsFileResult> analyzeRecording(SdRecording rec,
+      {void Function(int doneMs, int totalMs)? onProgress, void Function(BsEvent e)? onEvent}) async {
+    if (_analyze != null) throw StateError('Another recording is being analysed.');
+    final job = _AnalyzeJob(rec, onProgress, onEvent);
+    _analyze = job;
+    try {
+      await _write([kOpAnalyzeFile, ...utf8.encode(rec.path)]);
+      final r = await job.done.future;
+      bsFileResults[bsFileKey(rec)] = r;
+      return r;
+    } finally {
+      job.dispose();
+      _analyze = null;
+    }
+  }
+
+  /// Stops a running [analyzeRecording] (it then throws "Cancelled").
+  Future<void> cancelAnalysis() async {
+    if (_analyze == null) return;
+    try {
+      await _write([kOpCancelRead]);
+    } catch (_) {}
+  }
+
   /// Stops a running [downloadRecording] (it then throws).
   Future<void> cancelDownload() async {
     if (_download == null) return;
@@ -369,6 +427,16 @@ class BleAudioManager {
           job.add(payload);
         } else {
           job.finish(error);
+        }
+        return;
+
+      case kOpAnalyzeFile:
+        final job = _analyze;
+        if (job == null) return;
+        if (result == kResultMore) {
+          job.add(payload);
+        } else {
+          job.finish(payload, error);
         }
         return;
 
@@ -566,6 +634,7 @@ class BleAudioManager {
       BluetoothCharacteristic? formatChar;
       BluetoothCharacteristic? statusChar;
       BluetoothCharacteristic? detectChar;
+      BluetoothCharacteristic? eventsChar;
       _controlChar = null;
       _responseChar = null;
       for (final c in service.characteristics) {
@@ -575,6 +644,7 @@ class BleAudioManager {
         if (_uuidMatches(c.uuid, kAudioCharUuid)) dataChar = c;
         if (_uuidMatches(c.uuid, kAudioFormatUuid)) formatChar = c;
         if (_uuidMatches(c.uuid, kAudioStatusUuid)) statusChar = c;
+        if (_uuidMatches(c.uuid, kAudioEventsUuid)) eventsChar = c;
       }
 
       if (dataChar == null) break;
@@ -610,10 +680,21 @@ class BleAudioManager {
           // Not worth failing the connection over: files are then numbered.
         }
       }
+      hasModelDetection = detectChar != null;
       if (detectChar != null) {
         _detectSubscription = detectChar.onValueReceived.listen(_onDetection);
         device.cancelWhenDisconnected(_detectSubscription!);
         await _notifyOn(detectChar);
+      }
+      hasBsEvents = eventsChar != null;
+      if (eventsChar != null) {
+        _bsSubscription = eventsChar.onValueReceived.listen(_onBsEvent);
+        device.cancelWhenDisconnected(_bsSubscription!);
+        await _notifyOn(eventsChar);
+        // Session totals so far (events sent before this connection).
+        try {
+          _onBsEvent(await eventsChar.read());
+        } catch (_) {}
       }
       return;
     }
@@ -794,6 +875,21 @@ class BleAudioManager {
     if (!_detectController.isClosed) _detectController.add(r);
   }
 
+  void _onBsEvent(List<int> data) {
+    final e = BsEvent.parse(data);
+    if (e == null) return;
+    final last = bsLatest;
+    if (last != null && e.session != last.session) {
+      bsEvents.clear(); // the mics restarted: a new session
+    } else if (last != null && e.seq <= last.seq) {
+      return; // already have it (read after connecting)
+    }
+    bsLatest = e;
+    bsEvents.add(e);
+    if (bsEvents.length > _maxBsEvents) bsEvents.removeAt(0);
+    if (!_bsController.isClosed) _bsController.add(e);
+  }
+
   // ── Packet handling ───────────────────────────────────────────────────────
 
   void _onPacketReceived(List<int> data) {
@@ -862,6 +958,8 @@ class BleAudioManager {
     _statusSubscription = null;
     await _detectSubscription?.cancel();
     _detectSubscription = null;
+    await _bsSubscription?.cancel();
+    _bsSubscription = null;
     await _responseSubscription?.cancel();
     _responseSubscription = null;
     await _connectionSubscription?.cancel();
@@ -890,10 +988,13 @@ class BleAudioManager {
       _listJob!.done.completeError(StateError('Disconnected'));
     }
     _download?.fail(StateError('Disconnected'));
+    _analyze?.fail(StateError('The connection to the device was lost.'));
     if (!_stateController.isClosed) _stateController.add(0);
     _expectedFrame = null;
     firmwareVersion = null;
     boardName = null;
+    hasBsEvents = false;
+    hasModelDetection = false;
     for (final b in channelBuffers) {
       b.clear();
     }
@@ -916,6 +1017,7 @@ class BleAudioManager {
     await _detectController.close();
     await _stateController.close();
     await _recFileController.close();
+    await _bsController.close();
   }
 
   /// Compares UUIDs whatever form the platform reports them in: short
@@ -978,6 +1080,74 @@ class _DownloadJob {
     } else {
       done.complete(_bytes.takeBytes());
     }
+  }
+
+  void fail(Object e) {
+    if (done.isCompleted) return;
+    _idle?.cancel();
+    done.completeError(e);
+  }
+
+  void dispose() => _idle?.cancel();
+}
+
+/// Follows a running ANALYZE_FILE until its final response.
+class _AnalyzeJob {
+  _AnalyzeJob(this.rec, this.onProgress, this.onEvent) {
+    _arm();
+  }
+
+  final SdRecording rec;
+  final void Function(int doneMs, int totalMs)? onProgress;
+  final void Function(BsEvent e)? onEvent;
+  final done = Completer<BsFileResult>();
+  final events = <BsEvent>[];
+  int _totalMs = 0;
+  Timer? _idle;
+
+  /// Progress arrives twice a second; this long without anything means it died.
+  static const _idleTimeout = Duration(seconds: 15);
+
+  void _arm() {
+    _idle?.cancel();
+    _idle = Timer(_idleTimeout, () => fail(TimeoutException('The device stopped answering')));
+  }
+
+  void add(List<int> p) {
+    if (done.isCompleted || p.isEmpty) return;
+    _arm();
+    if (p[0] == 0 && p.length >= 9) {
+      final v = ByteData.sublistView(Uint8List.fromList(p));
+      _totalMs = v.getUint32(5, Endian.little);
+      onProgress?.call(v.getUint32(1, Endian.little), _totalMs);
+    } else if (p[0] == 1) {
+      final e = BsEvent.parse(p.sublist(1));
+      if (e != null) {
+        events.add(e);
+        onEvent?.call(e);
+      }
+    }
+  }
+
+  void finish(List<int> p, int error) {
+    if (done.isCompleted) return;
+    _idle?.cancel();
+    if (error != 0) {
+      done.completeError(DeviceException(error));
+      return;
+    }
+    final v = ByteData.sublistView(Uint8List.fromList(p));
+    final analysedMs = p.length >= 4 ? v.getUint32(0, Endian.little) : 0;
+    final kept = [
+      for (var t = 0; t < 6; t++) p.length >= 10 + 2 * t ? v.getUint16(8 + 2 * t, Endian.little) : 0
+    ];
+    done.complete(BsFileResult(
+      path: rec.path,
+      events: List.unmodifiable(events),
+      analysedMs: analysedMs,
+      totalMs: _totalMs > 0 ? _totalMs : analysedMs,
+      keptByType: kept,
+    ));
   }
 
   void fail(Object e) {

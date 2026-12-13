@@ -5,6 +5,7 @@ import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 
 import '../ble_audio_manager.dart';
+import '../bs_events.dart';
 import '../sd_playback.dart';
 import '../theme.dart';
 
@@ -12,6 +13,9 @@ import '../theme.dart';
 /// the card (date, length, size). Tap one to copy it over Bluetooth and
 /// play it on the phone. Copies are only kept in memory / the temporary
 /// folder while the app runs; the recordings stay on the SD card.
+///
+/// Analyse (the chart icon) runs the board's bowel-sound classifier on a
+/// recording on the card; the results appear under it, linked to playback.
 ///
 /// Recording is independent of live audio (Live sound tab).
 class SdRecordingsTab extends StatefulWidget {
@@ -57,6 +61,14 @@ class _SdRecordingsTabState extends State<SdRecordingsTab> {
   PlayerState _playerState = PlayerState.stopped;
   Duration _position = Duration.zero;
   Duration _duration = Duration.zero;
+
+  // Bowel-sound analysis on the board
+  String? _analysingPath;
+  int _anDoneMs = 0;
+  int _anTotalMs = 0;
+  int _anFound = 0;
+  String? _anError;
+  String? _anErrorPath;
 
   final List<StreamSubscription<dynamic>> _subs = [];
 
@@ -204,6 +216,60 @@ class _SdRecordingsTabState extends State<SdRecordingsTab> {
       _duration = rec.duration;
     });
     await _player.play(await wavSource(bytes, rec.fileName));
+  }
+
+  Future<void> _analyse(SdRecording rec) async {
+    if (_analysingPath != null || _copyingPath != null) return;
+    setState(() {
+      _analysingPath = rec.path;
+      _anDoneMs = 0;
+      _anTotalMs = rec.duration.inMilliseconds;
+      _anFound = 0;
+      _anError = null;
+      _anErrorPath = null;
+    });
+    try {
+      await _m.analyzeRecording(
+        rec,
+        onProgress: (done, total) {
+          if (mounted) {
+            setState(() {
+              _anDoneMs = done;
+              _anTotalMs = total;
+            });
+          }
+        },
+        onEvent: (e) {
+          if (e.kept && mounted) setState(() => _anFound++);
+        },
+      );
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _anError = e is DeviceException ? '$e' : 'Analysis stopped: $e';
+          _anErrorPath = rec.path;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _analysingPath = null);
+    }
+  }
+
+  /// Plays the recording from [ms] (copies it first if needed).
+  Future<void> _seekTo(SdRecording rec, int ms) async {
+    final at = Duration(milliseconds: ms);
+    if (_playingPath == rec.path && _copies.containsKey(rec.path)) {
+      await _player.seek(at);
+      if (_playerState != PlayerState.playing) await _player.resume();
+      if (mounted) setState(() => _position = at);
+      return;
+    }
+    if (_analysingPath != null) return; // the board can't send while analysing
+    await _open(rec);
+    if (_playingPath == rec.path && _copies.containsKey(rec.path)) {
+      await _player.seek(at);
+      if (mounted) setState(() => _position = at);
+    }
   }
 
   // ── UI ──────────────────────────────────────────────────────────────────
@@ -358,11 +424,33 @@ class _SdRecordingsTabState extends State<SdRecordingsTab> {
     } else {
       trailing = IconButton(
         tooltip: playing ? 'Pause' : 'Play',
-        onPressed: (blocked || (_copyingPath != null)) ? null : () => _open(f),
+        onPressed: (blocked || (_copyingPath != null) || (_analysingPath != null && !copied))
+            ? null
+            : () => _open(f),
         icon: Icon(playing ? Icons.pause_circle_filled : Icons.play_circle_fill,
             size: 36, color: blocked ? context.faintText : context.okColor),
       );
     }
+
+    // Bowel-sound analysis on the board
+    final result = _m.bsFileResults[BleAudioManager.bsFileKey(f)];
+    final analysing = _analysingPath == f.path;
+    final micsOn = _m.isRecording || _m.isStreaming;
+    final canAnalyse = !micsOn && _analysingPath == null && _copyingPath == null;
+    final analyseButton = analysing
+        ? IconButton(
+            tooltip: 'Stop the analysis',
+            onPressed: _m.cancelAnalysis,
+            icon: Icon(Icons.close, color: context.mutedText),
+          )
+        : IconButton(
+            tooltip: micsOn
+                ? 'Stop recording and live sound to analyse'
+                : (result == null ? 'Find bowel sounds' : 'Analyse again'),
+            onPressed: canAnalyse ? () => _analyse(f) : null,
+            icon: Icon(Icons.insights,
+                color: canAnalyse ? (result == null ? context.mutedText : context.okColor) : context.faintText),
+          );
 
     return Container(
       margin: EdgeInsets.only(bottom: 8),
@@ -398,9 +486,40 @@ class _SdRecordingsTabState extends State<SdRecordingsTab> {
                   ],
                 ),
               ),
+              analyseButton,
               trailing,
             ],
           ),
+          if (analysing) ...[
+            const SizedBox(height: 4),
+            LinearProgressIndicator(
+              value: _anTotalMs > 0 ? (_anDoneMs / _anTotalMs).clamp(0.0, 1.0).toDouble() : null,
+              color: context.okColor,
+            ),
+            const SizedBox(height: 4),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'The device is finding bowel sounds… ${_fmt(Duration(milliseconds: _anDoneMs))} / '
+                '${_fmt(Duration(milliseconds: _anTotalMs))} · $_anFound found',
+                style: TextStyle(color: context.okColor, fontSize: 12),
+              ),
+            ),
+          ],
+          if (_anErrorPath == f.path && _anError != null && !analysing)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(_anError!, style: TextStyle(color: context.warnColor, fontSize: 12)),
+              ),
+            ),
+          if (result != null && !analysing)
+            BsFileResultView(
+              result: result,
+              position: (isCurrent && copied) ? _position : null,
+              onSeek: (ms) => _seekTo(f, ms),
+            ),
           if (isCurrent && copied)
             Row(
               children: [

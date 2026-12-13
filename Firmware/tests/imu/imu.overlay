@@ -1,0 +1,32 @@
+/*
+ * IMU test app: BHI360 on the v3 PCB, added on top of the main board overlay
+ * (../../nrf52840dk_nrf52840.overlay, applied first by CMakeLists.txt).
+ *
+ * BHI360: I2C address 0x28 (HSDO tied to GND, HCSB high = I2C mode)
+ *         P0.26 SDA, P0.27 SCL (4.7k pull-ups on the PCB)
+ *         P1.05 RESETN (U2 pin 17), P1.06 HIRQ (U2 pin 4)
+ */
+
+#include <zephyr/dt-bindings/gpio/gpio.h>
+#include <zephyr/dt-bindings/i2c/i2c.h>
+
+/ {
+    aliases {
+        imu-i2c = &i2c0;
+    };
+
+    zephyr,user {
+        imu-reset-gpios = <&gpio1 5 GPIO_ACTIVE_LOW>;
+        imu-int-gpios = <&gpio1 6 (GPIO_ACTIVE_HIGH | GPIO_PULL_DOWN)>;
+    };
+};
+
+/*
+ * The DK board file already routes i2c0 to P0.26 / P0.27 but uses the legacy
+ * TWI driver; switch to TWIM (EasyDMA) for the 88 KB firmware upload.
+ */
+&i2c0 {
+    compatible = "nordic,nrf-twim";
+    status = "okay";
+    clock-frequency = <I2C_BITRATE_FAST>;
+};

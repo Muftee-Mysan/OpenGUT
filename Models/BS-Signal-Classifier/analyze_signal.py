@@ -33,8 +33,8 @@ and summary.csv with one row per recording. Typical bowel-sound rates in
 the literature are a few to about 30 per minute (higher after a meal).
 
 Usage (from this folder):
-    ../FISC-net/fisc-net/bin/python analyze_signal.py data/rec00*.wav --out data/analysis_signal
-    ../FISC-net/fisc-net/bin/python analyze_signal.py data/rec0021_*.wav --rise 12 --max-dur 2
+    ../FISC-net/fisc-net/bin/python analyze_signal.py ../FISC-net-SP-device/data/rec00*.wav --out data/analysis_signal
+    ../FISC-net/fisc-net/bin/python analyze_signal.py ../FISC-net-SP-device/data/rec0021_*.wav --rise 12 --max-dur 2
 """
 
 import argparse

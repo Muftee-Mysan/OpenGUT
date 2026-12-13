@@ -8,8 +8,9 @@ Verdicts are saved in annotator/annotations/<annotator>/<recording>.json.
 Run (from the repository root, OpenGut-BS-Models):
     Models/FISC-net/fisc-net/bin/python annotator/server.py
     Models/FISC-net/fisc-net/bin/python annotator/server.py --port 8000 --data Models/FISC-net-SP-device/data
-then open http://localhost:8000. The classifier (classify_bs.py, model_scores.py)
-and by default the recordings come from Models/FISC-net-SP-device.
+then open http://localhost:8000. The classifier (classify_bs.py) comes from
+Models/BS-Signal-Classifier; the model gate (model_scores.py) and by default the
+recordings come from Models/FISC-net-SP-device.
 
 Unknown options are passed to classify_bs (e.g. --margin 8 --click-db -1,
 --model-thr 0.9, or --model-thr -1 to switch the model gate off).
@@ -36,10 +37,13 @@ from scipy.ndimage import uniform_filter
 from scipy.signal import istft, resample_poly, stft
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# folder with classify_bs.py / model_scores.py and the recordings (data/)
-DEVICE = next(d for d in (os.path.join(os.path.dirname(HERE), "Models", "FISC-net-SP-device"), os.path.dirname(HERE))
-              if os.path.isfile(os.path.join(d, "classify_bs.py")))
-sys.path.insert(0, DEVICE)
+MODELS = os.path.join(os.path.dirname(HERE), "Models")
+# classify_bs.py (signal classifier); classify_bs puts the device folder (model_scores.py) on the path
+CLASSIFIER = next(d for d in (os.path.join(MODELS, "BS-Signal-Classifier"), os.path.dirname(HERE))
+                  if os.path.isfile(os.path.join(d, "classify_bs.py")))
+# device model folder: model_scores.py, the model and, by default, the recordings (data/)
+DEVICE = os.path.join(MODELS, "FISC-net-SP-device")
+sys.path.insert(0, CLASSIFIER)
 import classify_bs as cb  # noqa: E402
 import model_scores as ms  # noqa: E402
 

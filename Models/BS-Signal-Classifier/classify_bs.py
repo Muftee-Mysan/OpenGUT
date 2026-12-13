@@ -71,13 +71,14 @@ Outputs in --out, per recording:
 and summary.csv with one row per recording.
 
 Usage (from this folder):
-    ../FISC-net/fisc-net/bin/python classify_bs.py data/gut.wav data/rec0048_*.wav --reference data/thigh.wav
-    ../FISC-net/fisc-net/bin/python classify_bs.py data/rec0048_*.wav --reference data/thigh.wav --bin 180
+    ../FISC-net/fisc-net/bin/python classify_bs.py ../FISC-net-SP-device/data/gut.wav ../FISC-net-SP-device/data/rec0048_*.wav --reference ../FISC-net-SP-device/data/thigh.wav
+    ../FISC-net/fisc-net/bin/python classify_bs.py ../FISC-net-SP-device/data/rec0048_*.wav --reference ../FISC-net-SP-device/data/thigh.wav --bin 180
 """
 
 import argparse
 import csv
 import os
+import sys
 
 import numpy as np
 import soundfile as sf
@@ -87,7 +88,11 @@ import matplotlib.pyplot as plt
 from scipy.ndimage import percentile_filter
 from scipy.signal import butter, resample_poly, sosfiltfilt, welch
 
-import model_scores as ms
+# the model gate (model_scores.py) and its model live with the device model
+DEVICE_DIR = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "FISC-net-SP-device"))
+if DEVICE_DIR not in sys.path:
+    sys.path.append(DEVICE_DIR)
+import model_scores as ms  # noqa: E402  (FISC-net-SP-device/model_scores.py)
 
 SR = 16000
 HOP = 40                        # 2.5 ms
@@ -369,7 +374,7 @@ def make_parser():
     parser = argparse.ArgumentParser()
     parser.add_argument("recordings", nargs="+", help="WAV files (stereo: left ambient, right body)")
     parser.add_argument("--reference", default=None,
-                        help="Recording on still skin away from the abdomen (e.g. data/thigh.wav), same session")
+                        help="Recording on still skin away from the abdomen (e.g. ../FISC-net-SP-device/data/thigh.wav), same session")
     parser.add_argument("--margin", type=float, default=2.0, help="dB above the reference's 99th percentile")
     parser.add_argument("--bg-window", type=float, default=5.0,
                         help="Adaptive threshold (no --reference): running background window, s")

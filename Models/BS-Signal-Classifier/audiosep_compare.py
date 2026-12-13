@@ -27,14 +27,14 @@ Outputs in --out:
 
 Needs a Python environment with AudioSep's requirements (torch etc.) plus
 soundfile / scipy / matplotlib; run it with that environment's python, e.g.
-    ~/AudioSep/venv/bin/python audiosep_compare.py data/gut.wav data/thigh.wav \\
-        data/rec0056_*.wav --audiosep ~/AudioSep --length 300
+    ~/AudioSep/venv/bin/python audiosep_compare.py ../FISC-net-SP-device/data/gut.wav ../FISC-net-SP-device/data/thigh.wav \\
+        ../FISC-net-SP-device/data/rec0056_*.wav --audiosep ~/AudioSep --length 300
 
 Unknown options are passed to classify_bs (e.g. --margin 8).
 Separated files can be reviewed in the annotator (from the repository root):
     Models/FISC-net/fisc-net/bin/python annotator/server.py --port 8001 \\
-        --data Models/FISC-net-SP-device/data/analysis_audiosep \\
-        --reference "Models/FISC-net-SP-device/data/analysis_audiosep/thigh__stomach_rumble.wav"
+        --data Models/BS-Signal-Classifier/data/analysis_audiosep \\
+        --reference "Models/BS-Signal-Classifier/data/analysis_audiosep/thigh__stomach_rumble.wav"
 """
 
 import argparse
@@ -239,7 +239,7 @@ def main():
                     help="Separation checkpoint (relative to --audiosep or absolute)")
     ap.add_argument("--query", action="append", help="Text query; repeat for several "
                     "(default: 'stomach rumble' and 'gurgling')")
-    ap.add_argument("--reference", default="data/thigh.wav",
+    ap.add_argument("--reference", default=os.path.join(cb.DEVICE_DIR, "data", "thigh.wav"),
                     help="Still-thigh recording for the thresholds ('none' for the relative threshold)")
     ap.add_argument("--start", type=float, default=0.0, help="Start of the analysed segment, s")
     ap.add_argument("--length", type=float, default=None, help="Length of the analysed segment, s (default all)")

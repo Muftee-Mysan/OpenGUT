@@ -4,8 +4,8 @@ same time axis: waveform and spectrogram (0-1500 Hz) of the ambient (left)
 and the body-facing (right) microphone.
 
 Usage (from this folder):
-    ../FISC-net/fisc-net/bin/python plot_channels.py data/rec0021_2026-12-01_15-26-16.wav
-    ../FISC-net/fisc-net/bin/python plot_channels.py data/rec0036_*.wav --start 120 --length 30
+    ../FISC-net/fisc-net/bin/python plot_channels.py ../FISC-net-SP-device/data/rec0021_2026-12-01_15-26-16.wav
+    ../FISC-net/fisc-net/bin/python plot_channels.py ../FISC-net-SP-device/data/rec0036_*.wav --start 120 --length 30
 Writes <name>_<start>s_channels.png into --out (default data/plots).
 """
 

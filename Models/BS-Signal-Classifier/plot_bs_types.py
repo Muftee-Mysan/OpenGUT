@@ -13,8 +13,8 @@ For each recording it writes into the same folder as the events:
   <name>_<TYPE>_examples.png  up to --n examples of each type
 
 Usage (from this folder, after classify_bs.py):
-    ../FISC-net/fisc-net/bin/python plot_bs_types.py data/rec0048_2026-12-02_22-24-58.wav
-    ../FISC-net/fisc-net/bin/python plot_bs_types.py data/gut.wav "data/no enclosure.wav" --n 12 --select random
+    ../FISC-net/fisc-net/bin/python plot_bs_types.py ../FISC-net-SP-device/data/rec0048_2026-12-02_22-24-58.wav
+    ../FISC-net/fisc-net/bin/python plot_bs_types.py ../FISC-net-SP-device/data/gut.wav "../FISC-net-SP-device/data/no enclosure.wav" --n 12 --select random
 """
 
 import argparse

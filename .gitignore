@@ -33,6 +33,7 @@ Models/EffUNet/data/
 Models/EffUNet/models*/
 Models/EffUNet/pretrained/
 Models/FISC-net-SP-device/collected_data/
+Models/BS-Signal-Classifier/data/
 
 # OS/editor junk
 .DS_Store

@@ -1,0 +1,40 @@
+# Virtual environments
+.venv/
+Models/FISC-net/fisc-net/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+# Backup/merge leftovers
+*.orig
+
+# Data and model outputs (large files)
+Bowel_Sound_Generation/Model_1/bs_synth_v1
+Bowel_Sound_Generation/Model_1/bs_synth_v1_1
+Bowel_Sound_Generation/Model_1/output_v3
+datasets/
+Models/FISC-net/data/
+Models/FISC-net/models/
+Models/BS-SED-UNet/data/
+Models/BS-SED-UNet/models*/
+Models/BS-SED-UNet/results/
+Models/FISC-net-SP/models/
+Models/FISC-net-SP-synth/data/
+Models/FISC-net-SP-device/data/
+Models/FISC-net-SP-device/models*/
+Models/FISC-net-SP-synth/models*/
+Models/Celik et al./cwt10ms_new2010_dp4/
+Models/Celik et al./cwt10ms_new2010_dp4_FRchanged/
+Models/EffUNet/data/
+Models/EffUNet/models*/
+Models/EffUNet/pretrained/
+Models/FISC-net-SP-device/collected_data/
+Models/BS-Signal-Classifier/data/
+
+# OS/editor junk
+.DS_Store
+.vscode/

@@ -9,6 +9,7 @@ Connects to an OpenGUT PCB over Bluetooth LE to:
 - **Name recordings with the date and time:** the app gives the board the phone's clock on every connect
 - **Watch the IMU** (v3 board, firmware 1.2.0+): acceleration and rotation rate live, the IMU's state and calibration, and whether the current recording is logging the IMU
 - **Download recordings** (firmware 2.0.0+): copy recordings and their `_imu.csv` from the board's SD card to the phone, without taking the card out
+- **Analyse recordings** (firmware 2.0.0+): the board finds the bowel sounds in a recording on its card and sorts them into the six types of Du et al. (2018); the app shows the counts and events and saves them as CSV
 - **Update the board's firmware** (firmware 2.0.0+): install the latest release from GitHub, or a signed file on the phone, over Bluetooth
 
 Android 8.0 or newer with Bluetooth LE. Tested on a Samsung Galaxy S24+ (Android 16).
@@ -42,6 +43,7 @@ Android 8.0 or newer with Bluetooth LE. Tested on a Samsung Galaxy S24+ (Android
    - **Download new** copies every recording that is not on the phone yet, each with its `_imu.csv`; ⬇ on a row copies one. They go to **`Download/OpenGUT`** on the phone, where file managers, Drive or a PC over USB can see them.
    - About 60 kB/s: a recording takes roughly as long to download as it took to record. The live view stops during a download (it shares the radio).
    - The board must be idle. Starting a recording (Button 2 or the app) stops the download; tap **Download new** later and it resumes where it stopped.
+   - **Analyse** on a row has the board analyse that recording on its card (nothing is downloaded; takes about 60% of the recording's length). The page fills in as it goes: bowel sounds per minute, count per type next to the share in the paper, and every event (time, length, pulses, pitch); **Show left out** adds the sounds it rejected (outside sound, clicks, too long). **Save CSV** writes `<recording>_bs_events.csv` to `Download/OpenGUT`. The types come from signal features, not machine learning, and are not yet validated: treat them as a guide.
 7. **Firmware** (⤓ button in the top bar):
    - Shows the board's firmware version and the latest release on GitHub. **Install** downloads it, checks it, and sends it to the board (about a minute). The board then restarts and swaps the firmware (about 30 s, LEDs off: keep it powered), and the app reconnects and checks that the new version runs.
    - **Choose file** installs a signed `…-update.bin` or `zephyr.signed.bin` from the phone, for example a test build.
@@ -108,6 +110,7 @@ That file and the keystore are **never committed** (see `android/.gitignore`). W
 | `lib/imu.dart` | IMU service: UUIDs, data packets, status, rolling buffers on the BHI360 clock |
 | `lib/imu_tab.dart` | IMU tab: status card and live plots |
 | `lib/files_tab.dart` | Files tab: SD downloads with resume |
+| `lib/analysis_page.dart`, `lib/bs_analysis.dart` | Bowel-sound analysis of a recording on the board, its events and CSV |
 | `lib/smp.dart` | mcumgr SMP client and CBOR (from Lithira Budvin's App-Study) |
 | `lib/firmware.dart`, `lib/firmware_page.dart` | Firmware versions, GitHub release check, the update flow and its screen |
 | `android/.../AudioDecoder.kt` | Native MP3/AAC/WAV/FLAC/OGG decoding (MediaCodec) and resampling to 8 kHz |

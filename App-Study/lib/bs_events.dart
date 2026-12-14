@@ -122,8 +122,7 @@ class _BsEventsCardState extends State<BsEventsCard> {
   }
 
   BleAudioManager get _m => widget.manager;
-  /// The board's live analysis is running (Recordings tab, while recording).
-  bool get _micsOn => _m.isLiveAnalysing;
+  bool get _micsOn => _m.isRecording || _m.isStreaming;
 
   /// Session time now, in ms since the mics started (board clock).
   int? get _nowMs {
@@ -157,12 +156,11 @@ class _BsEventsCardState extends State<BsEventsCard> {
       color = context.faintText;
     } else if (!_m.hasBsEvents) {
       headline = 'Not available';
-      detail = 'Update the device firmware (3.3.0 or later) for bowel-sound detection on the board.';
+      detail = 'Update the device firmware (3.1.0 or later) for bowel-sound detection on the board.';
       color = context.faintText;
     } else if (!_micsOn && last == null) {
-      headline = 'Live analysis off';
-      detail = 'While recording, turn on Live analysis on the Recordings tab. '
-          'Every recording is also analysed when it stops.';
+      headline = 'Not listening';
+      detail = 'Start a recording or live sound: the board listens while the microphones are on.';
       color = context.mutedText;
     } else if (!hasKept) {
       headline = _micsOn ? 'Listening…' : 'Stopped';
@@ -376,7 +374,7 @@ class _BsEventsCardState extends State<BsEventsCard> {
         title: Text('About bowel-sound detection', style: TextStyle(color: context.textColor, fontSize: 17)),
         content: SingleChildScrollView(
           child: Text(
-            'With Live analysis on (Recordings tab, while recording), the board looks for bowel '
+            'While the microphones are on (recording or live sound), the board looks for bowel '
             'sounds in the body microphone using signal features only (no neural network), '
             'following Du et al., Sensors 2018:\n\n'
             'SB  single burst: one short pulse (up to 60 ms)\n'
@@ -387,7 +385,7 @@ class _BsEventsCardState extends State<BsEventsCard> {
             'UNC continuous, 60-200 ms: no class in the paper\n\n'
             'Sounds that are loud on the outside (ambient) microphone, clicks such as typing '
             'or tapping, and sounds longer than 6 s (movement) are ignored.\n\n'
-            'Totals count from when Live analysis was turned on. "Paper" is the share of each type '
+            'Totals count from when the microphones started. "Paper" is the share of each type '
             'the paper found in fasting participants.\n\n'
             'This is a research prototype, not a medical device.',
             style: TextStyle(color: context.mutedText, fontSize: 13, height: 1.4),

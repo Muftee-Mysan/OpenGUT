@@ -27,14 +27,12 @@ const int kFlagRecording = 0x01;
 const int kFlagStreaming = 0x02;
 const int kFlagTransfer = 0x04;
 const int kFlagClockSet = 0x08;
-const int kFlagAnalysing = 0x10;
 
 /// Control opcodes; each gets a Response with the same opcode.
 const int kOpRecStart = 0x01;
 const int kOpRecStop = 0x02;
 const int kOpStreamStart = 0x03;
 const int kOpStreamStop = 0x04;
-const int kOpLiveAnalysis = 0x05;
 const int kOpSetTime = 0x10;
 const int kOpListFiles = 0x20;
 const int kOpReadFile = 0x21;
@@ -242,14 +240,6 @@ class BleAudioManager {
   /// Live audio is on (the device sends the microphones to the app).
   bool get isStreaming => (_flags & kFlagStreaming) != 0;
   bool get isLive => isStreaming;
-
-  /// Live analysis is on: the board classifies the running recording
-  /// (firmware 3.3.0+; events on [bsEventStream]).
-  bool get isLiveAnalysing => (_flags & kFlagAnalysing) != 0;
-
-  /// Turns live analysis on / off. Only while recording; it also ends with
-  /// the recording.
-  Future<void> setLiveAnalysis(bool on) => _command(kOpLiveAnalysis, [on ? 1 : 0]);
 
   /// The device is sending a file to the app.
   bool get isTransferring => (_flags & kFlagTransfer) != 0;
@@ -813,11 +803,6 @@ class BleAudioManager {
 
   void _setFlags(int flags, int result, int? recSeconds) {
     final wasStreaming = isStreaming;
-    if ((flags & kFlagAnalysing) != 0 && !isLiveAnalysing) {
-      // live analysis just started: a new set of results
-      bsEvents.clear();
-      bsLatest = null;
-    }
     _flags = flags;
     _lastResult = result;
     final now = DateTime.now();

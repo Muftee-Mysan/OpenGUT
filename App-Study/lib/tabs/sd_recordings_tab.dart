@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../ble_audio_manager.dart';
-import '../bs_events.dart';
 import '../study/session_form.dart';
 import '../study/session_tracker.dart';
 import '../study/study_models.dart';
@@ -14,9 +13,7 @@ import '../theme.dart';
 /// and feelings for the recording. While recording, the details can be
 /// updated and comments added; each is logged with its time into the
 /// recording. The recordings on the card show what was logged with them.
-/// While recording, Live analysis lets the board find bowel sounds as they
-/// happen; when a recording stops, the board analyses the whole file and the
-/// results appear here (and on the Analysis tab).
+/// Playing a recording and finding its bowel sounds is on the Analysis tab.
 ///
 /// Recording is independent of live audio (Live sound tab).
 class SdRecordingsTab extends StatefulWidget {
@@ -61,16 +58,6 @@ class _SdRecordingsTabState extends State<SdRecordingsTab> {
   bool _loading = false;
   String? _listError;
 
-  // Live analysis (while recording) and the analysis after it stops
-  bool _liveBusy = false;
-  String? _liveError;
-  SdRecording? _autoRec;
-  bool _autoRunning = false;
-  int _autoDone = 0;
-  int _autoTotal = 0;
-  String? _autoError;
-  BsFileResult? _autoResult;
-
   // Session logs of my recordings, by their file on the card
   final Map<String, SessionLog> _logs = {};
   StreamSubscription<List<SessionLog>>? _logSub;
@@ -88,9 +75,6 @@ class _SdRecordingsTabState extends State<SdRecordingsTab> {
     }));
     _subs.add(_m.recordingFileStream.listen((path) {
       if (mounted) setState(() => _currentFile = path);
-    }));
-    _subs.add(_m.bsEventStream.listen((_) {
-      if (mounted) setState(() {});
     }));
     _updateTicker();
     widget.tracker.addListener(_onTracker);
@@ -184,16 +168,9 @@ class _SdRecordingsTabState extends State<SdRecordingsTab> {
     });
     try {
       if (wasRecording) {
-        final path = _currentFile;
         await _m.stopRecording();
-        await _refresh(); // the finished file appears in the list
-        unawaited(_analyseFinished(path));
+        _refresh(); // the finished file appears in the list
       } else {
-        setState(() {
-          _autoRec = null;
-          _autoResult = null;
-          _autoError = null;
-        });
         await _m.startRecording();
       }
     } catch (e) {
@@ -201,69 +178,6 @@ class _SdRecordingsTabState extends State<SdRecordingsTab> {
     } finally {
       if (mounted) setState(() => _recBusy = false);
     }
-  }
-
-  Future<void> _setLive(bool on) async {
-    setState(() {
-      _liveBusy = true;
-      _liveError = null;
-    });
-    try {
-      await _m.setLiveAnalysis(on);
-    } catch (e) {
-      if (mounted) setState(() => _liveError = '$e');
-    } finally {
-      if (mounted) setState(() => _liveBusy = false);
-    }
-  }
-
-  /// The board analyses the recording that just stopped (the newest file if
-  /// its name isn't known, e.g. after reconnecting).
-  Future<void> _analyseFinished(String? path) async {
-    var files = _files ?? const <SdRecording>[];
-    if (path != null && !files.any((f) => f.path == path)) {
-      // the list was read before the file was closed: read it again
-      try {
-        files = await _m.listRecordings();
-        if (mounted) setState(() => _files = files);
-      } catch (_) {}
-    }
-    if (files.isEmpty || !mounted) return;
-    final rec = files.firstWhere((f) => f.path == path, orElse: () => files.first);
-    setState(() {
-      _autoRec = rec;
-      _autoRunning = true;
-      _autoDone = 0;
-      _autoTotal = rec.duration.inMilliseconds;
-      _autoError = null;
-      _autoResult = null;
-    });
-    // a live analysis may still be finishing on the board: try again shortly
-    for (var attempt = 0; attempt < 5; attempt++) {
-      try {
-        final r = await _m.analyzeRecording(rec, onProgress: (done, total) {
-          if (mounted) {
-            setState(() {
-              _autoDone = done;
-              _autoTotal = total;
-            });
-          }
-        });
-        if (mounted) setState(() => _autoResult = r);
-        break;
-      } on DeviceException catch (e) {
-        if (e.code == -16 && attempt < 4) {
-          await Future<void>.delayed(const Duration(seconds: 1));
-          continue;
-        }
-        if (mounted) setState(() => _autoError = '$e');
-        break;
-      } catch (e) {
-        if (mounted) setState(() => _autoError = 'Analysis stopped: $e');
-        break;
-      }
-    }
-    if (mounted) setState(() => _autoRunning = false);
   }
 
   /// Position / meal / feelings: before recording for the next one, while
@@ -321,10 +235,6 @@ class _SdRecordingsTabState extends State<SdRecordingsTab> {
         padding: EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
           _recordCard(),
-          if (!_m.isRecording && (_autoRunning || _autoResult != null || _autoError != null)) ...[
-            SizedBox(height: 12),
-            _lastAnalysisCard(),
-          ],
           SizedBox(height: 16),
           Row(
             children: [
@@ -403,10 +313,6 @@ class _SdRecordingsTabState extends State<SdRecordingsTab> {
                 : 'Saves both microphones on the device\'s SD card. Live audio is separate (Live sound tab).',
             style: TextStyle(color: context.faintText, fontSize: 12),
           ),
-          if (recording) ...[
-            SizedBox(height: 12),
-            _liveAnalysisRow(),
-          ],
           SizedBox(height: 12),
           _detailsSection(recording),
           SizedBox(height: 12),
@@ -428,148 +334,6 @@ class _SdRecordingsTabState extends State<SdRecordingsTab> {
           if (_recError != null) ...[
             SizedBox(height: 8),
             Text(_recError!, style: TextStyle(color: context.warnColor, fontSize: 12)),
-          ],
-        ],
-      ),
-    );
-  }
-
-  /// "Live analysis" switch with what it has found so far.
-  Widget _liveAnalysisRow() {
-    final on = _m.isLiveAnalysing;
-    final last = _m.bsLatest;
-    final found = last?.keptTotal ?? 0;
-    final types = last == null
-        ? ''
-        : [
-            for (var t = 0; t < kBsTypes.length; t++)
-              if (last.keptByType[t] > 0) '${kBsTypes[t]} ${last.keptByType[t]}',
-          ].join(', ');
-
-    return Container(
-      padding: EdgeInsets.fromLTRB(12, 6, 4, 6),
-      decoration: BoxDecoration(
-        color: context.colors.surfaceContainerLowest,
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.insights, size: 20, color: on ? context.okColor : context.mutedText),
-              SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text('Live analysis',
-                        style: TextStyle(color: context.textColor, fontSize: 14, fontWeight: FontWeight.w600)),
-                    Text(
-                      on
-                          ? (found == 0
-                              ? 'Listening for bowel sounds…'
-                              : '$found bowel sound${found == 1 ? '' : 's'} so far · $types')
-                          : (last != null && found > 0
-                              ? 'Off · found $found ($types). The whole recording is analysed when you stop.'
-                              : 'Find bowel sounds while recording. The whole recording is analysed when you stop.'),
-                      style: TextStyle(color: on ? context.okColor : context.faintText, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-              _liveBusy
-                  ? Padding(
-                      padding: EdgeInsets.all(14),
-                      child: SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-                    )
-                  : Switch(value: on, onChanged: _setLive),
-            ],
-          ),
-          if (_liveError != null)
-            Padding(
-              padding: EdgeInsets.only(bottom: 4),
-              child: Text(_liveError!, style: TextStyle(color: context.warnColor, fontSize: 12)),
-            ),
-        ],
-      ),
-    );
-  }
-
-  /// The board's analysis of the recording that just stopped.
-  Widget _lastAnalysisCard() {
-    final rec = _autoRec;
-    final r = _autoResult;
-    final perMin = r?.perMinute;
-
-    return Container(
-      padding: EdgeInsets.fromLTRB(16, 12, 16, 12),
-      decoration: BoxDecoration(
-        color: context.cardColor,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: context.okColor.withOpacity(0.5)),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text('BOWEL SOUNDS IN THE LAST RECORDING',
-              style: TextStyle(
-                  color: context.faintText, fontSize: 11, letterSpacing: 1.2, fontWeight: FontWeight.w600)),
-          if (rec != null)
-            Text(rec.fileName, style: TextStyle(color: context.faintText, fontSize: 12)),
-          SizedBox(height: 8),
-          if (_autoRunning) ...[
-            LinearProgressIndicator(
-              value: _autoTotal > 0 ? (_autoDone / _autoTotal).clamp(0.0, 1.0).toDouble() : null,
-              color: context.okColor,
-            ),
-            SizedBox(height: 4),
-            Text(
-              'The device is analysing the recording… '
-              '${_fmt(Duration(milliseconds: _autoDone))} / ${_fmt(Duration(milliseconds: _autoTotal))}',
-              style: TextStyle(color: context.okColor, fontSize: 12),
-            ),
-          ] else if (_autoError != null)
-            Text(_autoError!, style: TextStyle(color: context.warnColor, fontSize: 12))
-          else if (r != null) ...[
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Text('${r.kept}',
-                    style: TextStyle(
-                        color: context.textColor, fontSize: 28, fontWeight: FontWeight.w700, height: 1)),
-                SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    'bowel sound${r.kept == 1 ? '' : 's'}'
-                    '${perMin != null ? '  ·  ${perMin.toStringAsFixed(perMin < 10 ? 1 : 0)} per minute' : ''}',
-                    style: TextStyle(color: context.mutedText, fontSize: 14),
-                  ),
-                ),
-              ],
-            ),
-            SizedBox(height: 6),
-            Wrap(
-              spacing: 12,
-              children: [
-                for (var t = 0; t < kBsTypes.length; t++)
-                  Text.rich(TextSpan(children: [
-                    TextSpan(
-                        text: '${kBsTypes[t]} ',
-                        style: TextStyle(color: kBsColors[t], fontWeight: FontWeight.w700, fontSize: 12)),
-                    TextSpan(text: '${r.keptByType[t]}', style: TextStyle(color: context.textColor, fontSize: 12)),
-                  ])),
-              ],
-            ),
-            if (widget.onOpen != null && rec != null)
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton.icon(
-                  onPressed: () => widget.onOpen!(rec),
-                  icon: Icon(Icons.insights, size: 18),
-                  label: Text('See the chart'),
-                ),
-              ),
           ],
         ],
       ),

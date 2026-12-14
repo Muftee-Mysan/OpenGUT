@@ -53,3 +53,6 @@ key.properties
 .venv/
 __pycache__/
 Software/imu_viewer/reports/
+
+# Signing keys never go in the repo
+*.pem

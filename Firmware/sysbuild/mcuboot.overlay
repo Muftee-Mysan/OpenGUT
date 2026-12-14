@@ -1,0 +1,19 @@
+/*
+ * MCUboot runs before the application with its own devicetree, built from the
+ * nRF52840 DK board files. Apply the PCB settings that matter at boot.
+ */
+#include <zephyr/dt-bindings/regulator/nrf5x.h>
+
+/* The PCB has no DC/DC inductors: both regulator stages in LDO mode. */
+&reg0 {
+    status = "disabled";
+};
+
+&reg1 {
+    regulator-initial-mode = <NRF5X_REG_MODE_LDO>;
+};
+
+/* The DK's QSPI flash pins are the PCB's audio pins. */
+&qspi {
+    status = "disabled";
+};

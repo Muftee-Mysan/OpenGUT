@@ -50,6 +50,11 @@ nrfjprog --program OpenGUT-Firmware-vX.Y.Z-board-v3.hex --sectorerase --verify -
 
 `--sectorerase` (or `ERASE_RANGES_TOUCHED_BY_FIRMWARE`) keeps the chip's UICR settings and the **IMU calibration** (stored at the top of the flash) intact. A chip erase (`--chiperase`, *Erase all*, `--recover`) deletes the calibration: redo it with the [IMU viewer](../Software/imu_viewer).
 
+### First flash with the bootloader (once per board)
+From v2.0.0 the firmware starts with the **MCUboot** bootloader, so it can be updated over Bluetooth afterwards (section 3, *Firmware updates over Bluetooth*). A board that runs v1.2.0 or older has no bootloader: flash the v2.0.0 `.hex` with the DK once, exactly as above. The `.hex` contains the bootloader and the application. Every later update can go over Bluetooth.
+
+Flashing a `.hex` with the DK keeps working at any time, whatever is on the board (for example after a failed update).
+
 ### Check it worked
 After a reset the board shows all LEDs for half a second, then **LED1** (Record mode). On a phone, the **OpenGUT Live** app (or nRF Connect for Mobile) should find a device called `OpenGUT-XXXX`.
 
@@ -72,7 +77,41 @@ After a reset the board shows all LEDs for half a second, then **LED1** (Record 
      ```bash
      west build -b nrf52840dk/nrf52840 -d build_v3
      ```
-3. Flash with the DK wired as above: `west flash -d build_v3` (or *Flash* in VS Code). The image is `build_v3/merged.hex`, the same file the releases provide. `west flash` erases only the sectors it writes, so the IMU calibration is kept.
+3. Flash with the DK wired as above: `west flash -d build_v3` (or *Flash* in VS Code). The image is `build_v3/merged.hex` (bootloader + application), the same file the releases provide. `west flash` erases only the sectors it writes, so the IMU calibration is kept.
+
+The build makes two images:
+
+| File | What it is | Use |
+|---|---|---|
+| `build_v3/merged.hex` | MCUboot + signed application | Wired flash with the DK |
+| `build_v3/Firmware/zephyr/zephyr.signed.bin` (also in `build_v3/dfu_application.zip`) | Signed application only | Update over Bluetooth |
+
+### Signing key
+MCUboot only boots an application signed with the key it was built with (ECDSA P-256).
+
+- **Development builds** (the commands above) use MCUboot's public test key and print `Using default MCUboot signing key file`. Anyone can sign images for a board running such a build. Fine on your desk, not for boards given to other people.
+- **Release builds** use the OpenGUT key, which is **not in this repository**. The maintainer keeps it at `~/.opengut/opengut-mcuboot-ecdsa-p256.pem`, with a backup off the PC:
+  ```bash
+  west build -p always -b nrf52840dk/nrf52840 -d build_release -- \
+    -DSB_CONFIG_BOOT_SIGNATURE_KEY_FILE=\"C:/Users/<you>/.opengut/opengut-mcuboot-ecdsa-p256.pem\"
+  ```
+  Check it: `imgtool.py verify -k <key.pem> build_release/Firmware/zephyr/zephyr.signed.bin` prints `Image was correctly validated`.
+
+A board only accepts updates signed with the same key as its bootloader. If the key is lost, the boards can only be updated with the DK. If it leaks, anyone in Bluetooth range could install firmware: make a new key and reflash every board with the DK. A board with a development bootloader moves to the release key with one wired flash of a release `.hex`.
+
+### Flash layout
+Fixed in [`pm_static.yml`](pm_static.yml) so that every future version can update every board in the field. **Do not change it** without reflashing all boards with the DK.
+
+| Address | Size | Partition |
+|---|---|---|
+| `0x00000` | 48 KB | MCUboot |
+| `0x0C000` | 484 KB | Slot 0: the running application (`0x0C000` image header, code from `0x0C200`) |
+| `0x85000` | 484 KB | Slot 1: where an update is received |
+| `0xFE000` | 8 KB | Settings: **IMU calibration** (same address as v1.2.0, so it survives the move to v2.0.0) |
+
+The application uses about 320 KB of its 484 KB.
+
+`CONFIG_DISABLE_FLASH_PATCH` (suggested by an NCS build warning) stays off: it would also disable hardware breakpoints for debugging.
 
 ### Board notes (why the overlay looks the way it does)
 - **Regulators:** the PCB has no DC/DC inductors, so both regulators run in LDO mode (`&reg0` disabled, `&reg1` LDO). The chip runs in normal-voltage mode from the 3.0 V CPVDD LDO.
@@ -94,6 +133,9 @@ After a reset the board shows all LEDs for half a second, then **LED1** (Record 
 | `src/imu_log.c` | Writes the `_imu.csv` next to each recording, with the clock-sync rows |
 | `src/imu_store.c` | Stores the IMU calibration and axis remap in flash (Zephyr settings, key `imu/cal`) |
 | `src/ble_imu.c` | Bluetooth IMU service: live IMU view and calibration commands |
+| `src/ota.c` | Firmware updates: refuses an upload during a mode, confirms a new image once it works, rolls back if not |
+| `src/device_info.c` | Bluetooth Device Information service (firmware version, board) |
+| `pm_static.yml`, `sysbuild.conf`, `sysbuild/` | Flash layout and MCUboot configuration (MCUboot gets the same LDO / no-QSPI board fixes) |
 | `src/SD.c`, `led.c`, `switches.c` | SD card, LEDs, buttons |
 
 ---
@@ -201,6 +243,23 @@ Calibration commands are refused while recording.
 
 ---
 
+### Firmware updates over Bluetooth
+Boards running v2.0.0 or later update without the DK. From a PC with Bluetooth, with the tool in [`../Software/ota`](../Software/ota):
+
+```bash
+python ota_update.py list
+python ota_update.py upload zephyr.signed.bin --name OpenGUT-XXXX
+python ota_update.py info --name OpenGUT-XXXX     # after the board restarts
+```
+
+What happens:
+1. The board must be idle: no recording, loopback or playback. During a mode the upload, and a reset request, are refused (`busy`). While an upload runs, starting a mode (Button 2 or the app) is refused: the mode LED blinks and the Status flags show *updating* (bit 7).
+2. The image goes to slot 1 (about 320 KB, about 35 s from a PC). Then it is marked for a **test** boot and the board restarts.
+3. MCUboot checks the signature and swaps the slots (the LEDs stay off for about 30 s; **do not remove the battery now**). The swap resumes after a power loss, but a flat battery mid-swap is best avoided.
+4. The new firmware confirms itself as soon as Bluetooth is up. If Bluetooth fails to start, it restarts at once and MCUboot puts the old firmware back. If it crashes or hangs before that point, the next reset (RESET button or power cycle) brings the old firmware back.
+
+An image signed with another key is refused by MCUboot and the old firmware keeps running. Settings, the IMU calibration and the SD card are not touched by an update.
+
 ## 4. Bluetooth protocol
 
 The PCB advertises as `OpenGUT-XXXX` (unique per board). The phone can turn on a live 4 kHz stereo stream for visualisation. It is independent of the modes: it works while recording, during loopback, or on its own (to check the signal before recording). The SD card always keeps the full-quality recording; the stream is best effort and drops packets rather than slowing the recording.
@@ -211,7 +270,7 @@ Service `4f470001-7e2b-4c5e-9b3a-2d6f70656e47` (protocol version 3):
 |---|---|---|---|
 | Audio | `4f470002-…` | notify | `u32 first_frame` then up to 60 frames of `int16 L, int16 R` (4 kHz, little-endian). A jump in `first_frame` means packets were dropped |
 | Control | `4f470003-…` | write | `[u8 opcode][u8 request id][arguments]`, see below. A single `0x01` / `0x02` byte also starts / stops the stream |
-| Status | `4f470004-…` | read, notify (1 s and on every change) | `u8 version (3), u8 flags (b0 streaming, b1 recording, b2 loopback, b3 mode running, b4 phone audio, b5 IMU present, b6 the current recording has an IMU file), u8 selected_mode (0 record, 1 loopback, 2 playback), u8 channels, u16 stream_rate, u16 capture_rate, u32 sent_packets, u32 dropped_packets, u32 mode_elapsed_ms, i8 last_result, u16 playback_progress (0–1000), u8 file_length, playback file name` |
+| Status | `4f470004-…` | read, notify (1 s and on every change) | `u8 version (3), u8 flags (b0 streaming, b1 recording, b2 loopback, b3 mode running, b4 phone audio, b5 IMU present, b6 the current recording has an IMU file, b7 firmware update in progress), u8 selected_mode (0 record, 1 loopback, 2 playback), u8 channels, u16 stream_rate, u16 capture_rate, u32 sent_packets, u32 dropped_packets, u32 mode_elapsed_ms, i8 last_result, u16 playback_progress (0–1000), u8 file_length, playback file name` |
 | Response | `4f470005-…` | notify | `[u8 opcode][u8 request id][i8 result][payload]`: result `0` done, `1` list entry (more follow), negative = errno |
 | Audio In | `4f470006-…` | write without response | Phone → actuator audio, see below |
 
@@ -235,6 +294,12 @@ Control opcodes (enable Response notifications to receive the replies):
 **Phone → actuator stream.** Audio In takes packets of `u16 seq, i16 predictor L, u8 index L, i16 predictor R, u8 index R` followed by one byte per stereo frame (IMA ADPCM, left in the low nibble). 8 kHz stereo, up to 236 frames (29.5 ms) per packet, about 66 kbps. The phone sends one packet per credit; the board starts with 16 credits (~470 ms buffered) and hands one back for every packet it plays, so the DAC sets the pace. If the radio stalls, the board plays silence and counts an underrun.
 
 The app and the buttons control the same state; every change is pushed on Status. Mode and file selections are refused with `-EBUSY` (`-16`) while a mode is running.
+
+### Other services
+| Service | UUID | Content |
+|---|---|---|
+| Device Information | `0x180A` (standard) | Manufacturer `OpenGUT`, model `opengut-v3`, firmware revision (e.g. `2.0.0+0`, read from the running image) |
+| SMP (mcumgr) | `8d53dc1d-1db7-4cd3-868b-8a527460aa84` (standard) | Firmware upload, image state, reset: used by `ota_update.py` and the app. Image and OS groups only |
 
 ### IMU service
 Service `4f470101-7e2b-4c5e-9b3a-2d6f70656e47`, next to the main service. Used by the app's IMU tab and by the [IMU viewer](../Software/imu_viewer).

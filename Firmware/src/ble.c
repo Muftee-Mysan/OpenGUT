@@ -23,6 +23,7 @@
 #include "ble_imu.h"
 #include "imu.h"
 #include "imu_log.h"
+#include "ota.h"
 #include "led.h"
 #include "phone_stream.h"
 #include "remote.h"
@@ -71,6 +72,7 @@
 #define BLE_STATUS_PHONE_STREAM BIT(4)
 #define BLE_STATUS_IMU_PRESENT BIT(5)   /* board has an IMU and config.json leaves it on */
 #define BLE_STATUS_IMU_LOGGING BIT(6)   /* the current recording has an _imu.csv */
+#define BLE_STATUS_UPDATING BIT(7)      /* a firmware upload is running (modes refused) */
 
 #define BLE_UUID_OPENGUT(id) BT_UUID_128_ENCODE(0x4f470000 | (id), 0x7e2b, 0x4c5e, 0x9b3a, 0x2d6f70656e47)
 
@@ -241,6 +243,10 @@ static size_t build_status(ble_status_t *status)
 
     if (Imu_Log_Is_Open()) {
         flags |= BLE_STATUS_IMU_LOGGING;
+    }
+
+    if (ota_busy()) {
+        flags |= BLE_STATUS_UPDATING;
     }
 
     status->version = BLE_PROTOCOL_VERSION;

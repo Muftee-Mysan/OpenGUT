@@ -11,13 +11,9 @@
  * There are no buttons. A recording keeps going if the phone disconnects;
  * live audio stops when the phone disconnects.
  *
- * Live analysis (only while recording, when the app turns it on): the
- * bowel-sound classifier (bs_classify.c, signal features, no ML) runs on
- * its own low-priority thread, fed through a small queue. It can never hold
- * up the recording or live audio: when it falls behind, blocks are skipped
- * for the analysis only. Each event goes to the app on the Events
- * characteristic (see ble_audio.h). Finished recordings are analysed from
- * the SD card instead (file_service.c).
+ * While the mics are on, bs_classify.c finds bowel sounds in them and sorts
+ * them into types (signal features only, no ML); each event goes to the
+ * app on the Events characteristic (see ble_audio.h).
  *
  * LED 1:  slow blink = idle, fast blink = live audio, on = recording.
  *
@@ -29,7 +25,6 @@
 #include <string.h>
 
 #include <zephyr/kernel.h>
-#include <zephyr/sys/atomic.h>
 #include <zephyr/drivers/gpio.h>
 #include <zephyr/sys/byteorder.h>
 #include <zephyr/logging/log.h>
@@ -129,12 +124,9 @@ static bool streaming;
 static struct decimator decim;
 static uint16_t stream_frame;
 
-static bool live_analysis;
-
 static uint8_t flags(void)
 {
-    return (recording ? STATUS_RECORDING : 0) | (streaming ? STATUS_STREAMING : 0) |
-           (live_analysis ? STATUS_ANALYSING : 0);
+    return (recording ? STATUS_RECORDING : 0) | (streaming ? STATUS_STREAMING : 0);
 }
 
 static void publish(int result)
@@ -144,105 +136,42 @@ static void publish(int result)
                              : (streaming ? DEV_LED_STREAMING : DEV_LED_IDLE));
 }
 
-/* ---- Live analysis (bs_classify.c on its own thread) ------------------------ */
-
-/* ~180 ms of audio waiting for the analysis thread (11.5 KB). */
-K_MSGQ_DEFINE(bs_q, sizeof(struct audio_block), 3, 4);
-static atomic_t bs_flush_req;       /* set: finish, report the last event */
+/* ---- Bowel-sound classifier (bs_classify.c) --------------------------------- */
 
 static uint8_t bs_session;
 static uint32_t bs_seq;
 static uint16_t bs_kept[BS_TYPE_COUNT];
-static uint32_t bs_samples;         /* analysed this session (analysis thread) */
-static uint32_t bs_base_ms;         /* recording time when analysis started */
-static atomic_t bs_skipped;         /* blocks the analysis had no room for */
-static uint32_t rec_blocks;         /* blocks recorded so far */
+static uint32_t bs_samples;           /* analysed this session */
 
-/* Analysis thread: events with times from the start of the recording. */
 static void on_bs_event(const struct bs_event *ev, void *user)
 {
     ARG_UNUSED(user);
-    struct bs_event e = *ev;
     uint8_t m[BS_MSG_LEN];
 
-    /* skipped blocks (analysis too slow) still count as recording time */
-    uint32_t skipped_ms = (uint32_t)atomic_get(&bs_skipped) * AUDIO_BLOCK_FRAMES * 1000U / BS_SAMPLE_RATE;
-
-    e.start_ms += bs_base_ms + skipped_ms;
-    if (e.reject == BS_KEPT && e.type < BS_TYPE_COUNT) {
-        bs_kept[e.type]++;
+    if (ev->reject == BS_KEPT && ev->type < BS_TYPE_COUNT) {
+        bs_kept[ev->type]++;
     }
-    bs_pack_event(m, &e, bs_session, ++bs_seq,
-                  bs_base_ms + skipped_ms + (uint32_t)((uint64_t)bs_samples * 1000U / BS_SAMPLE_RATE),
-                  bs_kept);
+    bs_pack_event(m, ev, bs_session, ++bs_seq,
+                  (uint32_t)((uint64_t)bs_samples * 1000U / BS_SAMPLE_RATE), bs_kept);
     ble_audio_send_event(m);
 
-    if (e.reject == BS_KEPT) {
-        LOG_INF("BS %s at %u ms, %u ms, %u pulse(s)", bs_type_name(e.type),
-                e.start_ms, e.duration_ms, e.n_pulses);
+    if (ev->reject == BS_KEPT) {
+        LOG_INF("BS %s at %u ms, %u ms, %u pulse(s)", bs_type_name(ev->type),
+                ev->start_ms, ev->duration_ms, ev->n_pulses);
+    } else {
+        LOG_DBG("BS rejected (%s) at %u ms", bs_reject_name(ev->reject), ev->start_ms);
     }
 }
 
-static void bs_thread_fn(void *a, void *b, void *c)
+static void bs_start(void)
 {
-    ARG_UNUSED(a);
-    ARG_UNUSED(b);
-    ARG_UNUSED(c);
-
-    static struct audio_block blk;
-
-    while (1) {
-        if (k_msgq_get(&bs_q, &blk, K_MSEC(50)) == 0) {
-            bs_process(blk.s, AUDIO_BLOCK_FRAMES);
-            bs_samples += AUDIO_BLOCK_FRAMES;
-            continue;
-        }
-        /* queue empty: finish if asked to */
-        if (atomic_cas(&bs_flush_req, 1, 0)) {
-            bs_flush();
-            bs_release(BS_OWNER_LIVE);
-            LOG_INF("Live analysis off (%d blocks skipped)", (int)atomic_get(&bs_skipped));
-        }
-    }
-}
-
-/* Lowest priority of the app's threads: recording, live audio and the
- * file service always come first. */
-K_THREAD_DEFINE(bs_tid, 3072, bs_thread_fn, NULL, NULL, NULL, 10, 0, 0);
-
-static int live_analysis_start(void)
-{
-    if (live_analysis) {
-        return 0;
-    }
-    if (!recording) {
-        return -EPERM;              /* only while recording */
-    }
-    if (!bs_claim(BS_OWNER_LIVE)) {
-        return -EBUSY;              /* a file analysis, or the last one finishing */
-    }
     if (++bs_session == 0) {
-        bs_session = 1;             /* 0 is used for file analysis */
+        bs_session = 1;               /* 0 is used for file analysis */
     }
     bs_seq = 0;
     bs_samples = 0;
-    atomic_set(&bs_skipped, 0);
     memset(bs_kept, 0, sizeof(bs_kept));
-    bs_base_ms = (uint32_t)((uint64_t)rec_blocks * AUDIO_BLOCK_FRAMES * 1000U / BS_SAMPLE_RATE);
-    k_msgq_purge(&bs_q);
     bs_reset(NULL, on_bs_event, NULL);
-    live_analysis = true;
-    LOG_INF("Live analysis on at %u ms", bs_base_ms);
-    return 0;
-}
-
-static void live_analysis_stop(void)
-{
-    if (!live_analysis) {
-        return;
-    }
-    live_analysis = false;          /* no more blocks; the thread finishes */
-    atomic_set(&bs_flush_req, 1);
 }
 
 /* ---- Microphones -------------------------------------------------------------- */
@@ -253,14 +182,25 @@ static int mics_needed(void)
     if (recording || streaming) {
         return 0;                   /* already running */
     }
-    return audio_capture_start();
+    if (!bs_claim(BS_OWNER_LIVE)) {
+        return -EBUSY;              /* the app is analysing a file */
+    }
+    int err = audio_capture_start();
+
+    if (err) {
+        bs_release(BS_OWNER_LIVE);
+        return err;
+    }
+    bs_start();
+    return 0;
 }
 
-/* Mics off (also after an error). */
+/* Mics off (also after an error): the classifier reports its last event. */
 static void mics_off(void)
 {
-    live_analysis_stop();
     audio_capture_stop();
+    bs_flush();
+    bs_release(BS_OWNER_LIVE);
 }
 
 /* Mics off when neither is on any more. */
@@ -279,6 +219,10 @@ static int start_recording(void)
     if (recording) {
         return 0;
     }
+    if (!streaming && bs_owner_now() == BS_OWNER_FILE) {
+        return -EBUSY;              /* analysing a file: no empty WAV */
+    }
+
     int err = sd_recorder_start(rec_name, sizeof(rec_name));
 
     if (err) {
@@ -290,7 +234,6 @@ static int start_recording(void)
         return err;
     }
     recording = true;
-    rec_blocks = 0;
     ble_audio_set_recording_since(k_uptime_get());
     LOG_INF("Recording %s", rec_name);
     return 0;
@@ -306,7 +249,6 @@ static int stop_recording(void)
     uint32_t bytes = 0;
     int err = sd_recorder_stop(&bytes);
 
-    live_analysis_stop();           /* the analysis belongs to the recording */
     recording = false;
     ble_audio_set_recording_since(0);
     mics_release();
@@ -373,15 +315,6 @@ static void handle_command(const struct ble_cmd *cmd)
         ble_audio_respond(op, 0, NULL, 0);
         break;
 
-    case OP_LIVE_ANALYSIS:
-        if (cmd->len >= 2 && cmd->data[1]) {
-            err = live_analysis_start();
-        } else {
-            live_analysis_stop();
-        }
-        ble_audio_respond(op, err, NULL, 0);
-        break;
-
     case OP_SET_TIME:
         if (cmd->len >= 11) {
             int64_t unix_s = (int64_t)sys_get_le64(&cmd->data[1]);
@@ -406,20 +339,16 @@ static void process_block(const struct audio_block *blk)
 {
     static struct stream_block out;
 
-    /* live analysis: hand the block over, never wait for it */
-    if (live_analysis && k_msgq_put(&bs_q, blk, K_NO_WAIT) != 0) {
-        atomic_inc(&bs_skipped);
-    }
+    /* bowel-sound classifier, whatever the mics are on for */
+    bs_process(blk->s, AUDIO_BLOCK_FRAMES);
+    bs_samples += AUDIO_BLOCK_FRAMES;
 
     if (recording) {
         int err = sd_recorder_write(blk);
 
-        rec_blocks++;
-
         if (err) {
             /* Card removed or full: end the file, tell the app why. */
             sd_recorder_stop(NULL);
-            live_analysis_stop();
             recording = false;
             ble_audio_set_recording_since(0);
             mics_release();

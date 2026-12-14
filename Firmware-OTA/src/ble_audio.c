@@ -28,7 +28,7 @@ LOG_MODULE_REGISTER(ble_audio, LOG_LEVEL_INF);
  * connecting, Wi-Fi sharing the radio) without dropping audio; the link
  * has about twice the bandwidth 4 kHz needs, so the queue drains again
  * quickly afterwards. The live view can lag by up to that much meanwhile. */
-#define QUEUE_DEPTH        40
+#define QUEUE_DEPTH        48
 #define MAX_PAYLOAD        240     /* audio bytes per notification */
 #define FRAME_BYTES        (STREAM_CHANNELS * 2)
 #define STREAM_BLOCK_BYTES (STREAM_BLOCK_FRAMES * FRAME_BYTES)
@@ -196,7 +196,6 @@ static ssize_t write_control(struct bt_conn *conn, const struct bt_gatt_attr *at
     case OP_REC_STOP:
     case OP_STREAM_START:
     case OP_STREAM_STOP:
-    case OP_LIVE_ANALYSIS:
     case OP_SET_TIME:
         /* Handled by the main loop; never block the Bluetooth thread. */
         if (k_msgq_put(&cmd_q, &cmd, K_NO_WAIT) != 0) {
@@ -404,7 +403,7 @@ int ble_audio_respond(uint8_t op, int result, const void *payload, size_t len)
 
 void ble_audio_set_status(uint8_t flags, int result)
 {
-    status_flags = flags & (STATUS_RECORDING | STATUS_STREAMING | STATUS_ANALYSING);
+    status_flags = flags & (STATUS_RECORDING | STATUS_STREAMING);
     /* Errors as their positive errno number (0 = OK), e.g. 134 = ENOTSUP. */
     status_result = (uint8_t)MIN((result < 0) ? -result : 0, 255);
 

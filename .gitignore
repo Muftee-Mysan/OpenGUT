@@ -52,3 +52,4 @@ key.properties
 # Python virtual environments
 .venv/
 __pycache__/
+Software/imu_viewer/reports/

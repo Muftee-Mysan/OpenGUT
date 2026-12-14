@@ -212,33 +212,71 @@ static ssize_t control_write(struct bt_conn *conn, const struct bt_gatt_attr *at
     }
 
     switch (data[0]) {
-    case IMU_OP_START: {
-        uint16_t rate = IMU_DEFAULT_RATE_HZ;
-        uint16_t accel = IMU_DEFAULT_ACCEL_RANGE_G;
-        uint16_t gyro = IMU_DEFAULT_GYRO_RANGE_DPS;
+    case IMU_BLE_OP_START: {
+        struct imu_stream_config cfg = {
+            .rate_hz = IMU_DEFAULT_RATE_HZ,
+            .accel_range_g = IMU_DEFAULT_ACCEL_RANGE_G,
+            .gyro_range_dps = IMU_DEFAULT_GYRO_RANGE_DPS,
+            .gravity_rate_hz = IMU_DEFAULT_GRAVITY_RATE_HZ,
+            .flags = IMU_DEFAULT_STREAM_FLAGS,
+        };
 
-        if (len >= 7U) {
-            rate = sys_get_le16(&data[1]);
-            accel = sys_get_le16(&data[3]);
-            gyro = sys_get_le16(&data[5]);
-        } else if (len != 1U) {
+        if ((len != 1U) && (len != 7U) && (len != 10U)) {
             return BT_GATT_ERR(BT_ATT_ERR_INVALID_ATTRIBUTE_LEN);
         }
+        if (len >= 7U) {
+            cfg.rate_hz = sys_get_le16(&data[1]);
+            cfg.accel_range_g = sys_get_le16(&data[3]);
+            cfg.gyro_range_dps = sys_get_le16(&data[5]);
+            cfg.gravity_rate_hz = MIN(cfg.rate_hz, IMU_DEFAULT_GRAVITY_RATE_HZ);
+        }
+        if (len == 10U) {
+            cfg.gravity_rate_hz = sys_get_le16(&data[7]);
+            cfg.flags = data[9];
+        }
 
-        if ((rate == 0U) || (rate > 400U) ||
-            !range_allowed(accel, accel_ranges, ARRAY_SIZE(accel_ranges)) ||
-            !range_allowed(gyro, gyro_ranges, ARRAY_SIZE(gyro_ranges))) {
+        if ((cfg.rate_hz == 0U) || (cfg.rate_hz > 400U) || (cfg.gravity_rate_hz > 400U) ||
+            !range_allowed(cfg.accel_range_g, accel_ranges, ARRAY_SIZE(accel_ranges)) ||
+            !range_allowed(cfg.gyro_range_dps, gyro_ranges, ARRAY_SIZE(gyro_ranges))) {
             return BT_GATT_ERR(BT_ATT_ERR_VALUE_NOT_ALLOWED);
         }
 
-        Imu_Request_Start(rate, accel, gyro);
+        Imu_Request_Start(&cfg);
         break;
     }
-    case IMU_OP_STOP:
+    case IMU_BLE_OP_STOP:
         Imu_Request_Stop();
         break;
-    case IMU_OP_REINIT:
+    case IMU_BLE_OP_REINIT:
         Imu_Request_Reinit();
+        break;
+    case IMU_BLE_OP_SELF_TEST:
+        Imu_Request_Op(IMU_OP_SELF_TEST, NULL);
+        break;
+    case IMU_BLE_OP_ACCEL_FOC:
+        Imu_Request_Op(IMU_OP_ACCEL_FOC, NULL);
+        break;
+    case IMU_BLE_OP_GYRO_CAL:
+        Imu_Request_Op(IMU_OP_GYRO_CAL, NULL);
+        break;
+    case IMU_BLE_OP_SAVE:
+        Imu_Request_Op(IMU_OP_SAVE, NULL);
+        break;
+    case IMU_BLE_OP_CLEAR:
+        Imu_Request_Op(IMU_OP_CLEAR, NULL);
+        break;
+    case IMU_BLE_OP_ORIENTATION:
+        if (len != 10U) {
+            return BT_GATT_ERR(BT_ATT_ERR_INVALID_ATTRIBUTE_LEN);
+        }
+        for (size_t i = 1U; i < 10U; i++) {
+            int8_t v = (int8_t)data[i];
+
+            if ((v < -1) || (v > 1)) {
+                return BT_GATT_ERR(BT_ATT_ERR_VALUE_NOT_ALLOWED);
+            }
+        }
+        Imu_Request_Op(IMU_OP_ORIENTATION, (const int8_t *)&data[1]);
         break;
     default:
         return BT_GATT_ERR(BT_ATT_ERR_VALUE_NOT_ALLOWED);

@@ -21,6 +21,7 @@ target_sources(app PRIVATE
 	src/board.c
 	src/imu.c
 	src/imu_ble.c
+	src/imu_store.c
 	${BHI360_SOURCES}
 )
 

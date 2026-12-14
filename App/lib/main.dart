@@ -5,6 +5,9 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'audio_buffer.dart';
+import 'files_tab.dart';
+import 'firmware.dart';
+import 'firmware_page.dart';
 import 'imu.dart';
 import 'imu_tab.dart';
 import 'live_tab.dart';
@@ -53,10 +56,18 @@ class _HomePageState extends State<HomePage> {
   Timer? _repaintTimer;
   StreamSubscription<List<ScanResult>>? _scanSub;
   StreamSubscription<BluetoothConnectionState>? _connSub;
+  final FirmwareUpdater _updater = FirmwareUpdater();
+  final ValueNotifier<BoardLink> _link = ValueNotifier(const BoardLink(null, null));
+  bool _reconnecting = false;
+
+  void _publishLink() => _link.value = BoardLink(_connection, _status);
 
   @override
   void initState() {
     super.initState();
+    _updater.addListener(() {
+      if (mounted) setState(() {});
+    });
     // Redraw at ~30 fps, only when new audio or IMU data has arrived.
     _repaintTimer = Timer.periodic(const Duration(milliseconds: 33), (_) {
       if ((_buffer.version != _shownVersion || _imuBuffer.version != _shownImuVersion) && mounted) {
@@ -74,6 +85,8 @@ class _HomePageState extends State<HomePage> {
     _scanSub?.cancel();
     _connSub?.cancel();
     _connection?.disconnect();
+    _updater.dispose();
+    _link.dispose();
     super.dispose();
   }
 
@@ -128,7 +141,8 @@ class _HomePageState extends State<HomePage> {
     }
   }
 
-  Future<void> _connect(BluetoothDevice device) async {
+  /// Connects; [quiet] when reconnecting after a firmware update.
+  Future<bool> _connect(BluetoothDevice device, {bool quiet = false}) async {
     await FlutterBluePlus.stopScan();
     setState(() => _phase = Phase.connecting);
 
@@ -137,6 +151,7 @@ class _HomePageState extends State<HomePage> {
       onAudio: _buffer.addPacket,
       onStatus: (status) {
         if (mounted) setState(() => _status = status);
+        _publishLink();
       },
       onImuPacket: _imuBuffer.addPacket,
       onImuStatus: (status) {
@@ -148,9 +163,9 @@ class _HomePageState extends State<HomePage> {
       await connection.connect();
     } catch (e) {
       await connection.disconnect();
-      _showError('Could not connect: $e');
+      if (!quiet) _showError('Could not connect: $e');
       if (mounted) setState(() => _phase = Phase.idle);
-      return;
+      return false;
     }
 
     await _connSub?.cancel();
@@ -162,7 +177,12 @@ class _HomePageState extends State<HomePage> {
           _status = null;
           _imuStatus = null;
         });
-        _showError('Disconnected from ${device.platformName}');
+        _publishLink();
+        if (_updater.expectsReconnect) {
+          _reconnectAfterUpdate(device); // the board restarts into the new firmware
+        } else {
+          _showError('Disconnected from ${device.platformName}');
+        }
       }
     });
 
@@ -171,8 +191,57 @@ class _HomePageState extends State<HomePage> {
     setState(() {
       _connection = connection;
       _phase = Phase.connected;
-      _tab = 0;
+      if (!quiet) _tab = 0;
     });
+    _publishLink();
+    return true;
+  }
+
+  /// After an update the board restarts, swaps the firmware (~30 s) and
+  /// advertises again: find it, reconnect, and let the updater check it.
+  Future<void> _reconnectAfterUpdate(BluetoothDevice device) async {
+    if (_reconnecting) return;
+    _reconnecting = true;
+    final deadline = DateTime.now().add(const Duration(seconds: 150));
+    try {
+      await Future.delayed(const Duration(seconds: 5));
+      while (mounted && DateTime.now().isBefore(deadline) && _updater.expectsReconnect) {
+        BluetoothDevice? found;
+        final sub = FlutterBluePlus.onScanResults.listen((results) {
+          for (final r in results) {
+            if (r.device.remoteId == device.remoteId) found = r.device;
+          }
+          if (found != null) FlutterBluePlus.stopScan();
+        });
+        try {
+          await FlutterBluePlus.startScan(
+              withServices: [OpenGutUuids.service], timeout: const Duration(seconds: 8));
+          await FlutterBluePlus.isScanning.where((scanning) => !scanning).first;
+        } catch (_) {
+        } finally {
+          await sub.cancel();
+        }
+        final target = found;
+        if (target != null && await _connect(target, quiet: true)) {
+          final connection = _connection;
+          if (connection != null) await _updater.verify(connection);
+          // Still waiting: the board dropped the link during the check (a
+          // failed test boot rolling back). Find it again and re-check.
+          if (!_updater.expectsReconnect) return;
+          continue;
+        }
+        await Future.delayed(const Duration(seconds: 2));
+      }
+      if (_updater.expectsReconnect) _updater.reconnectFailed();
+    } finally {
+      _reconnecting = false;
+    }
+  }
+
+  void _openFirmware() {
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => FirmwarePage(link: _link, updater: _updater),
+    ));
   }
 
   Future<void> _disconnect() async {
@@ -183,6 +252,7 @@ class _HomePageState extends State<HomePage> {
       _status = null;
       _imuStatus = null;
     });
+    _publishLink();
     await connection?.disconnect();
   }
 
@@ -191,12 +261,19 @@ class _HomePageState extends State<HomePage> {
     final connection = _connection;
     final connected = _phase == Phase.connected && connection != null;
     final hasImu = connected && connection.hasImu;
-    final tab = (!hasImu && _tab == 2) ? 0 : _tab;
+    final tabCount = hasImu ? 4 : 3;
+    final tab = _tab < tabCount ? _tab : 0;
 
     return Scaffold(
       appBar: AppBar(
         title: Text(connected ? connection.device.platformName : 'OpenGUT Live'),
         actions: [
+          if (connected || _updater.running)
+            IconButton(
+              tooltip: 'Board firmware',
+              icon: Icon(_updater.running ? Icons.downloading : Icons.system_update_alt),
+              onPressed: _openFirmware,
+            ),
           if (connected)
             IconButton(
               tooltip: 'Disconnect',
@@ -231,6 +308,12 @@ class _HomePageState extends State<HomePage> {
                     buffer: _imuBuffer,
                     onError: _showError,
                   ),
+                FilesTab(
+                  key: ValueKey(connection.device.remoteId),
+                  connection: connection,
+                  status: _status,
+                  onError: _showError,
+                ),
               ],
             ),
         },
@@ -243,6 +326,7 @@ class _HomePageState extends State<HomePage> {
                 const NavigationDestination(icon: Icon(Icons.graphic_eq), label: 'Live'),
                 const NavigationDestination(icon: Icon(Icons.library_music), label: 'Playback'),
                 if (hasImu) const NavigationDestination(icon: Icon(Icons.screen_rotation_alt), label: 'IMU'),
+                const NavigationDestination(icon: Icon(Icons.sd_card), label: 'Files'),
               ],
             )
           : null,

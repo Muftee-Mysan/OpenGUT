@@ -259,6 +259,10 @@ What happens:
 3. MCUboot checks the signature and swaps the slots (the LEDs stay off for about 30 s; **do not remove the battery now**). The swap resumes after a power loss, but a flat battery mid-swap is best avoided.
 4. The new firmware confirms itself as soon as Bluetooth is up. If Bluetooth fails to start, it restarts at once and MCUboot puts the old firmware back. If it crashes or hangs before that point, the next reset (RESET button or power cycle) brings the old firmware back.
 
+From the phone: the **OpenGUT Live** app's firmware page (⤓ in the top bar) installs the latest GitHub release, or a signed file on the phone, the same way.
+
+**Releases** therefore carry two firmware files: `OpenGUT-Firmware-vX.Y.Z-board-v3.hex` (wired flash) and `OpenGUT-Firmware-vX.Y.Z-board-v3-update.bin` (= `zephyr.signed.bin`, signed with the release key). The app finds the update by that name.
+
 An image signed with another key is refused by MCUboot and the old firmware keeps running. Settings, the IMU calibration and the SD card are not touched by an update.
 
 ## 4. Bluetooth protocol

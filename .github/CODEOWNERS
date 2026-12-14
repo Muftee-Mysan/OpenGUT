@@ -1,0 +1,21 @@
+# Who is asked to review changes in each part of OpenGUT.
+# GitHub requests a review from the owners of every file a pull request touches.
+# Any one owner's approval is enough; an author cannot approve their own PR.
+# Later lines win over earlier ones for the same path.
+
+# Default: anything not listed below
+*                    @Muftee-Mysan
+
+# Firmware and the OpenGUT Live app
+/Firmware/           @Muftee-Mysan @Lithirabudvin
+/App/                @Muftee-Mysan @Lithirabudvin
+
+# Classification (bowel-sound models, signal classifier, annotator)
+/ML/                 @NadhaIrshad
+
+# Denoising
+/Software/filters/   @Muftee-Mysan
+/ML/Denoising/       @Muftee-Mysan
+
+# Repository rules
+/.github/            @Muftee-Mysan

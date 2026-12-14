@@ -1,0 +1,130 @@
+rules_version = '2';
+
+// Firestore rules for the OpenGUT study (App/lib/study). They allow exactly
+// what StudyService does, and nothing else:
+//
+//   users/{uid}                          { orgId }: only that user
+//   joinCodes/{code}                     { orgId }: read one code to join
+//   organizations/{orgId}                the study: its members read it,
+//                                        owner/admins rename it and edit options
+//   organizations/{orgId}/members/{uid}  role, participant ID: the person and
+//                                        the owner/admins
+//     └ private/profile                  name, email: the person and owner/admins
+//   organizations/{orgId}/sessions/{id}  recording logs: the participant writes
+//                                        their own; owner/admins read all
+//
+// Deploy: see App/firebase/README.md.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isMe(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function orgPath(orgId) {
+      return /databases/$(database)/documents/organizations/$(orgId);
+    }
+
+    function memberPath(orgId, uid) {
+      return /databases/$(database)/documents/organizations/$(orgId)/members/$(uid);
+    }
+
+    function isMember(orgId) {
+      return signedIn() && exists(memberPath(orgId, request.auth.uid));
+    }
+
+    function myRole(orgId) {
+      return get(memberPath(orgId, request.auth.uid)).data.role;
+    }
+
+    function isManager(orgId) {
+      return isMember(orgId) && myRole(orgId) in ['owner', 'admin'];
+    }
+
+    function isOwner(orgId) {
+      return isMember(orgId) && myRole(orgId) == 'owner';
+    }
+
+    function changes(keys) {
+      return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
+    }
+
+    // Which study I am in.
+    match /users/{uid} {
+      allow read, delete: if isMe(uid);
+      allow create, update: if isMe(uid)
+        && request.resource.data.keys().hasOnly(['orgId'])
+        && request.resource.data.orgId is string;
+    }
+
+    // Join codes: anyone signed in may look one up (not list them); made
+    // only together with the new study they belong to.
+    match /joinCodes/{code} {
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['orgId'])
+        && getAfter(orgPath(request.resource.data.orgId)).data.ownerId == request.auth.uid
+        && getAfter(orgPath(request.resource.data.orgId)).data.joinCode == code;
+    }
+
+    match /organizations/{orgId} {
+      allow read: if isMember(orgId);
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.name is string
+        && request.resource.data.joinCode is string;
+      allow update: if isManager(orgId) && changes(['name', 'options']);
+
+      match /members/{uid} {
+        allow read: if isMe(uid) || isManager(orgId);
+
+        // The owner, in the same write that makes a new study; or a
+        // participant joining with the study's code.
+        allow create: if isMe(uid)
+          && request.resource.data.keys().hasOnly(['role', 'participantId', 'joinCode', 'joinedAt', 'customOptions'])
+          && request.resource.data.participantId is string
+          && (
+            (request.resource.data.role == 'owner'
+              && !exists(orgPath(orgId))
+              && getAfter(orgPath(orgId)).data.ownerId == request.auth.uid)
+            || (request.resource.data.role == 'participant'
+              && exists(orgPath(orgId))
+              && request.resource.data.joinCode == get(orgPath(orgId)).data.joinCode)
+          );
+
+        // Me: my own extra options. Owner/admins: the participant ID.
+        // Owner: make a member an admin or a participant again.
+        allow update: if (isMe(uid) && changes(['customOptions']))
+          || (isManager(orgId) && changes(['participantId']) && request.resource.data.participantId is string)
+          || (isOwner(orgId) && !isMe(uid) && resource.data.role != 'owner'
+              && changes(['role', 'participantId'])
+              && request.resource.data.role in ['admin', 'participant']);
+
+        // Owner/admins remove a member (never the owner).
+        allow delete: if isManager(orgId) && resource.data.role != 'owner';
+
+        match /private/{doc} {
+          allow read: if isMe(uid) || isManager(orgId);
+          // My own, once I am (or, in the same write, become) a member.
+          allow write: if isMe(uid) && existsAfter(memberPath(orgId, uid));
+        }
+      }
+
+      match /sessions/{sessionId} {
+        allow read: if isMember(orgId)
+          && (resource.data.userId == request.auth.uid || isManager(orgId));
+        allow create: if isMember(orgId)
+          && request.resource.data.userId == request.auth.uid;
+        allow update: if isMember(orgId)
+          && resource.data.userId == request.auth.uid
+          && request.resource.data.userId == resource.data.userId
+          && request.resource.data.participantId == resource.data.participantId;
+        allow delete: if isManager(orgId);
+      }
+    }
+  }
+}

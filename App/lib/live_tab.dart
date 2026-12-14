@@ -121,12 +121,16 @@ class LiveTab extends StatefulWidget {
   final StereoRingBuffer buffer;
   final void Function(Object error) onError;
 
+  /// The study's "This recording" card, when signed in to a study.
+  final Widget? studyCard;
+
   const LiveTab({
     super.key,
     required this.connection,
     required this.status,
     required this.buffer,
     required this.onError,
+    this.studyCard,
   });
 
   @override
@@ -170,6 +174,7 @@ class _LiveTabState extends State<LiveTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (widget.studyCard != null) ...[widget.studyCard!, const SizedBox(height: 8)],
           ModeCard(connection: widget.connection, status: status, onError: widget.onError),
           const SizedBox(height: 8),
           Expanded(

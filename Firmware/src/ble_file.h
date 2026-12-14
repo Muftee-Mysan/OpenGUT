@@ -22,6 +22,11 @@
 int Ble_File_Read(struct bt_conn *conn, uint8_t request_id, uint32_t offset,
                   const uint8_t *name, size_t name_length);
 
+/* Runs the bowel-sound classifier on a WAV file (16 kHz, 16-bit, mono or
+ * stereo [ambient, body]); events and progress come on Response. */
+int Ble_File_Analyze(struct bt_conn *conn, uint8_t request_id, const uint8_t *name,
+                     size_t name_length);
+
 /* Stops a running transfer; it ends with result -EINTR. */
 void Ble_File_Cancel(void);
 

@@ -5,10 +5,12 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
+import 'analysis_page.dart';
 import 'opengut_ble.dart';
 
 /// Downloads recordings (WAV + _imu.csv) from the board's SD card into
-/// Download/OpenGUT on the phone. Firmware 2.0.0+ (opcodes 0x22-0x24).
+/// Download/OpenGUT on the phone, and starts the board's bowel-sound analysis
+/// of a recording. Firmware 2.0.0+ (opcodes 0x22-0x25).
 ///
 /// An interrupted download stays as name.part and resumes from there.
 class FilesTab extends StatefulWidget {
@@ -179,6 +181,20 @@ class _FilesTabState extends State<FilesTab> {
     await part.rename(path);
   }
 
+  /// The board analyses the recording on its card; nothing is downloaded.
+  Future<void> _analyse(SdFile f) async {
+    if (widget.status?.streaming ?? false) {
+      try {
+        await widget.connection.stopStream();
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => AnalysisPage(connection: widget.connection, file: f)));
+    _scanLocal();
+    if (mounted) setState(() {});
+  }
+
   Future<void> _cancel() async {
     _cancelling = true;
     try {
@@ -290,11 +306,18 @@ class _FilesTabState extends State<FilesTab> {
                     color: _isDownloaded(f) ? theme.colorScheme.primary : null),
                 title: Text(f.displayName),
                 subtitle: Text(f.sizeLabel),
-                trailing: IconButton(
-                  tooltip: 'Download',
-                  icon: const Icon(Icons.download),
-                  onPressed: (_busy || _downloading) ? null : () => _download([f]),
-                ),
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  IconButton(
+                    tooltip: 'Analyse bowel sounds',
+                    icon: const Icon(Icons.graphic_eq),
+                    onPressed: (_busy || _downloading) ? null : () => _analyse(f),
+                  ),
+                  IconButton(
+                    tooltip: 'Download',
+                    icon: const Icon(Icons.download),
+                    onPressed: (_busy || _downloading) ? null : () => _download([f]),
+                  ),
+                ]),
               ),
             ),
         ],

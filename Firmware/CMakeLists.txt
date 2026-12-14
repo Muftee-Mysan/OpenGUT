@@ -25,6 +25,8 @@ target_sources(app PRIVATE
 	src/ota.c
 	src/device_info.c
 	src/ble_file.c
+	src/bs_classify.c
+	src/i2s_tx_mem.c
 	${BHI360_SOURCES}
 )
 
@@ -33,3 +35,6 @@ target_sources(app PRIVATE
 target_include_directories(app PRIVATE ${BHI360_DIR} ${BHI360_DIR}/firmware)
 
 set(pyocd_target_args "--allow-initial-erase")
+
+# The classifier runs ~40 % of a CPU on noisy audio at -Os: build it for speed.
+set_source_files_properties(src/bs_classify.c PROPERTIES COMPILE_OPTIONS "-O2")

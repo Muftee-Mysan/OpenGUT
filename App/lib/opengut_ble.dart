@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
+import 'bs_analysis.dart';
 import 'imu.dart';
 import 'smp.dart';
 
@@ -49,6 +50,7 @@ class _Op {
   static const readFile = 0x22; // [u32 offset][name] -> data replies, then [u32 size][u32 sent]
   static const cancelFile = 0x23;
   static const fileSize = 0x24; // [name] -> [u32 size]
+  static const analyzeFile = 0x25; // [name] -> progress and events, then a summary
   static const phoneStart = 0x30;
   static const phoneCredits = 0x31;
   static const phoneEnd = 0x32;
@@ -554,6 +556,62 @@ class OpenGutConnection {
       kick();
       await _control.write([_Op.readFile, requestId, ...args.buffer.asUint8List(), ...utf8.encode(name)]);
       await done.future;
+    } finally {
+      watchdog?.cancel();
+      await sub.cancel();
+    }
+  }
+
+  /// Runs the board's bowel-sound analysis on recording [name]. [onProgress]
+  /// gets (ms analysed, total ms) about twice a second, [onEvent] each event.
+  /// Throws [OpenGutException] when the board stops it (-16: a mode started,
+  /// -4: cancelled, -22: not a WAV it can read).
+  Future<BsSummary> analyzeFile(String name,
+      {void Function(int doneMs, int totalMs)? onProgress, void Function(BsEvent event)? onEvent}) async {
+    final requestId = _nextRequestId;
+    _nextRequestId = _nextRequestId % 255 + 1;
+    final done = Completer<BsSummary>();
+    Timer? watchdog;
+
+    void fail(Object error) {
+      if (!done.isCompleted) done.completeError(error);
+    }
+
+    void kick() {
+      watchdog?.cancel();
+      watchdog = Timer(const Duration(seconds: 8),
+          () => fail(TimeoutException('The board stopped answering.')));
+    }
+
+    final sub = _responses.stream
+        .where((r) => r.opcode == _Op.analyzeFile && r.requestId == requestId)
+        .listen((r) {
+      kick();
+      if (r.result == OpenGutResponse.resultEntry) {
+        if (r.payload.isEmpty) return;
+        if (r.payload[0] == 0 && r.payload.length >= 9) {
+          final v = ByteData.sublistView(r.payload);
+          onProgress?.call(v.getUint32(1, Endian.little), v.getUint32(5, Endian.little));
+        } else if (r.payload[0] == 1) {
+          final event = BsEvent.parse(Uint8List.sublistView(r.payload, 1));
+          if (event != null) onEvent?.call(event);
+        }
+      } else if (r.result < 0) {
+        fail(OpenGutException(r.result));
+      } else {
+        final summary = BsSummary.parse(r.payload);
+        if (summary == null) {
+          fail(StateError('Unexpected analysis reply'));
+        } else if (!done.isCompleted) {
+          done.complete(summary);
+        }
+      }
+    });
+
+    try {
+      kick();
+      await _control.write([_Op.analyzeFile, requestId, ...utf8.encode(name)]);
+      return await done.future;
     } finally {
       watchdog?.cancel();
       await sub.cancel();

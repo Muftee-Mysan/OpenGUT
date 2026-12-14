@@ -59,6 +59,7 @@
 #define BLE_OP_READ_FILE 0x22U    /* [u32 offset][file name]: download, see ble_file.c */
 #define BLE_OP_CANCEL_FILE 0x23U  /* stop a download */
 #define BLE_OP_FILE_SIZE 0x24U    /* [file name] -> [u32 size] */
+#define BLE_OP_ANALYZE_FILE 0x25U /* [file name]: bowel-sound classifier, see ble_file.c */
 #define BLE_OP_PHONE_START 0x30U  /* reply: [u16 credits][u16 frames per packet] */
 #define BLE_OP_PHONE_CREDITS 0x31U /* board -> phone: [u16 credits][u16 underruns] */
 #define BLE_OP_PHONE_END 0x32U    /* all audio sent: play the rest, then stop */
@@ -516,6 +517,12 @@ static void handle_command(struct bt_conn *conn, const struct ble_command *comma
         ret = Ble_File_Read(conn, request_id, sys_get_le32(args), &args[4], args_length - 4U);
         if (ret == 0) {
             return; /* the file thread sends the data and the final reply */
+        }
+        break;
+    case BLE_OP_ANALYZE_FILE:
+        ret = Ble_File_Analyze(conn, request_id, args, args_length);
+        if (ret == 0) {
+            return; /* the file thread sends progress, events and the result */
         }
         break;
     case BLE_OP_CANCEL_FILE:

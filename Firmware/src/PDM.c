@@ -17,6 +17,7 @@
 #include <zephyr/sys/printk.h>
 #include <zephyr/sys/util.h>
 
+#include "i2s_tx_mem.h"
 #include "PDM.h"
 #include "SD.h"
 #include "imu_log.h"
@@ -92,10 +93,10 @@ K_MEM_SLAB_DEFINE_STATIC(pdm_mem_slab,
                          PDM_BLOCK_COUNT,
                          4);
 
-K_MEM_SLAB_DEFINE_STATIC(loopback_tx_slab,
-                         PDM_BLOCK_SIZE(PDM_MAX_SAMPLE_RATE, PDM_STEREO_CHANNELS),
-                         PDM_BLOCK_COUNT,
-                         4);
+/* On the I2S output memory shared with playback (i2s_tx_mem.c). */
+static struct k_mem_slab loopback_tx_slab;
+BUILD_ASSERT(PDM_BLOCK_SIZE(PDM_MAX_SAMPLE_RATE, PDM_STEREO_CHANNELS) * PDM_BLOCK_COUNT <=
+             I2S_TX_MEM_BYTES);
 
 K_MSGQ_DEFINE(pdm_cmd_queue, sizeof(struct pdm_cmd), PDM_CMD_QUEUE_DEPTH, 4);
 K_SEM_DEFINE(pdm_cmd_done, 0, 1);
@@ -446,6 +447,12 @@ static int loopback_start(void)
 
     if (!device_is_ready(loopback_i2s_dev)) {
         return -ENODEV;
+    }
+
+    ret = I2s_Tx_Slab_Init(&loopback_tx_slab,
+                           PDM_BLOCK_SIZE(PDM_MAX_SAMPLE_RATE, PDM_STEREO_CHANNELS), PDM_BLOCK_COUNT);
+    if (ret < 0) {
+        return ret;
     }
 
     ret = i2s_configure(loopback_i2s_dev, I2S_DIR_TX, &i2s_cfg);

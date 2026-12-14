@@ -9,6 +9,7 @@
 #include <zephyr/sys/byteorder.h>
 #include <zephyr/sys/util.h>
 
+#include "i2s_tx_mem.h"
 #include "phone_stream.h"
 
 #define PHONE_CHANNELS 2U
@@ -29,7 +30,9 @@ struct phone_packet {
 };
 
 K_MSGQ_DEFINE(phone_queue, sizeof(struct phone_packet), PHONE_STREAM_QUEUE_DEPTH, 4);
-K_MEM_SLAB_DEFINE_STATIC(phone_tx_slab, PHONE_BLOCK_SIZE, PHONE_I2S_BLOCK_COUNT, 4);
+/* On the I2S output memory shared with loopback and playback (i2s_tx_mem.c). */
+static struct k_mem_slab phone_tx_slab;
+BUILD_ASSERT(PHONE_BLOCK_SIZE * PHONE_I2S_BLOCK_COUNT <= I2S_TX_MEM_BYTES);
 
 static const struct device *phone_i2s_dev = DEVICE_DT_GET(DT_ALIAS(i2s_tx));
 static volatile bool accepting;
@@ -150,6 +153,11 @@ static int i2s_configure_phone(void)
         return -ENODEV;
     }
 
+    int ret = I2s_Tx_Slab_Init(&phone_tx_slab, PHONE_BLOCK_SIZE, PHONE_I2S_BLOCK_COUNT);
+
+    if (ret < 0) {
+        return ret;
+    }
     return i2s_configure(phone_i2s_dev, I2S_DIR_TX, &cfg);
 }
 

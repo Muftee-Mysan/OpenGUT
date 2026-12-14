@@ -133,7 +133,9 @@ The application uses about 320 KB of its 484 KB.
 | `src/imu_log.c` | Writes the `_imu.csv` next to each recording, with the clock-sync rows |
 | `src/imu_store.c` | Stores the IMU calibration and axis remap in flash (Zephyr settings, key `imu/cal`) |
 | `src/ble_imu.c` | Bluetooth IMU service: live IMU view and calibration commands |
-| `src/ble_file.c` | SD card downloads over Bluetooth (opcodes `0x22`–`0x24`) |
+| `src/ble_file.c` | SD card downloads and file analysis over Bluetooth (opcodes `0x22`–`0x25`) |
+| `src/bs_classify.c` | Bowel-sound classifier (Lithira Budvin; port of `classify_bs.py`) |
+| `src/i2s_tx_mem.c` | One RAM block for the DAC buffers, shared by loopback, SD playback and phone playback (only one runs at a time) |
 | `src/ota.c` | Firmware updates: refuses an upload during a mode, confirms a new image once it works, rolls back if not |
 | `src/device_info.c` | Bluetooth Device Information service (firmware version, board) |
 | `pm_static.yml`, `sysbuild.conf`, `sysbuild/` | Flash layout and MCUboot configuration (MCUboot gets the same LDO / no-QSPI board fixes) |
@@ -294,6 +296,7 @@ Control opcodes (enable Response notifications to receive the replies):
 | `0x22` | `u32 offset`, file name | Download a file (any type, root or `REC/`, name up to 60 characters) from `offset` | many replies with result `1`: `u32 offset, data` (up to 237 bytes each), then result `0`: `u32 file size, u32 bytes sent` |
 | `0x23` | – | Cancel the running download (it ends with `-4`) | – |
 | `0x24` | file name | File size, e.g. before downloading the `_imu.csv` that goes with a recording | `u32 size` |
+| `0x25` | file name | Bowel-sound analysis of a recording (16 kHz, 16-bit WAV), see below | result `1`: `[0][u32 ms analysed][u32 total ms]` (progress, every 0.5 s) or `[1][36-byte event]`; then result `0`: `u32 ms analysed, u32 events, u16 × 6 kept per type, u32 time taken ms, u32 classifier ms, u32 card-read ms` |
 | `0x30` | – | Start Playback from the phone (audio via Audio In) | `u16 credits, u16 frames per packet` |
 | `0x31` | – | *(board → phone, unsolicited)* credits returned as packets play | `u16 credits, u16 underruns` |
 | `0x32` | – | All phone audio sent: play what is queued, then stop | – |
@@ -304,6 +307,13 @@ Control opcodes (enable Response notifications to receive the replies):
 The app and the buttons control the same state; every change is pushed on Status. Mode and file selections are refused with `-EBUSY` (`-16`) while a mode is running.
 
 **Downloads.** A download runs on its own low-priority thread, so other commands (cancel, stop) keep working. It is refused while a mode runs, and it stops with `-16` if a mode starts (Button 2 or the app): the recorder always has the card first. To resume after a disconnect, ask again from the number of bytes already received. About 60–70 kB/s from a PC, roughly real time for a 16 kHz stereo recording. `-5` (`EIO`) partway through means the file is damaged on the card from that point, typically a recording cut off by a power loss. The PC tool is [`../Software/board_files`](../Software/board_files).
+
+### Bowel-sound analysis
+[`src/bs_classify.c`](src/bs_classify.c) (Lithira Budvin) detects bowel sounds in a recording and sorts them into the types of Du et al. 2018: **SB** single burst, **MB** multiple bursts, **CRS** continuous random sound, **HS** harmonic sound, **CS** combination, **UNC** unclassified. Events with a loud ambient microphone (outside sound), ambient clicks (typing, tapping) or longer than 6 s (movement) are reported but marked rejected. It uses signal features only, no machine-learning model: it is a streaming C port of `ML/Models/BS-Signal-Classifier/classify_bs.py` run with `--model-thr -1`, and differs from it only where a board that sees just the past must (see the header).
+
+Opcode `0x25` runs it on a recording on the card, with the same rules as a download (board idle; a mode starting stops it; `0x23` cancels). Each event is a 36-byte message, the layout in [`bs_classify.h`](src/bs_classify.h) (`bs_pack_event`). From a PC: `python board_files.py analyze REC/rec0001.wav --csv events.csv` ([`../Software/board_files`](../Software/board_files)).
+
+To check the classifier against the script on the PC, without the board: [`tools/bs_pc`](tools/bs_pc) builds the same C file for the PC; on the same WAV the board and `bs_pc` give identical events.
 
 ### Other services
 | Service | UUID | Content |

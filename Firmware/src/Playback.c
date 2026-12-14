@@ -10,6 +10,7 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/util.h>
 
+#include "i2s_tx_mem.h"
 #include "Playback.h"
 #include "SD.h"
 
@@ -21,10 +22,9 @@
 #define PLAYBACK_BLOCK_SIZE \
     (PLAYBACK_BLOCK_FRAMES * PLAYBACK_OUTPUT_CHANNELS * PLAYBACK_BYTES_PER_SAMPLE)
 
-K_MEM_SLAB_DEFINE_STATIC(playback_tx_slab,
-             PLAYBACK_BLOCK_SIZE,
-             PLAYBACK_BLOCK_COUNT,
-             4);
+/* On the I2S output memory shared with loopback (i2s_tx_mem.c). */
+static struct k_mem_slab playback_tx_slab;
+BUILD_ASSERT(PLAYBACK_BLOCK_SIZE * PLAYBACK_BLOCK_COUNT <= I2S_TX_MEM_BYTES);
 
 static const struct device *playback_i2s_dev;
 static bool playback_initialized;
@@ -65,7 +65,11 @@ static int playback_configure(uint32_t sample_rate)
         .options = I2S_OPT_FRAME_CLK_MASTER | I2S_OPT_BIT_CLK_MASTER,
         .mem_slab = &playback_tx_slab,
     };
+    int ret = I2s_Tx_Slab_Init(&playback_tx_slab, PLAYBACK_BLOCK_SIZE, PLAYBACK_BLOCK_COUNT);
 
+    if (ret < 0) {
+        return ret;
+    }
     return i2s_configure(playback_i2s_dev, I2S_DIR_TX, &i2s_cfg);
 }
 

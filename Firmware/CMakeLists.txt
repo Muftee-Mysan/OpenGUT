@@ -24,6 +24,7 @@ target_sources(app PRIVATE
 	src/ble_imu.c
 	src/ota.c
 	src/device_info.c
+	src/ble_file.c
 	${BHI360_SOURCES}
 )
 

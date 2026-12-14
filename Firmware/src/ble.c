@@ -20,6 +20,7 @@
 #include "SD.h"
 #include "app_config.h"
 #include "ble.h"
+#include "ble_file.h"
 #include "ble_imu.h"
 #include "imu.h"
 #include "imu_log.h"
@@ -55,6 +56,9 @@
 #define BLE_OP_STOP_MODE 0x12U
 #define BLE_OP_LIST_FILES 0x20U   /* replies: one entry per file, then a final count */
 #define BLE_OP_SELECT_FILE 0x21U  /* [file name] */
+#define BLE_OP_READ_FILE 0x22U    /* [u32 offset][file name]: download, see ble_file.c */
+#define BLE_OP_CANCEL_FILE 0x23U  /* stop a download */
+#define BLE_OP_FILE_SIZE 0x24U    /* [file name] -> [u32 size] */
 #define BLE_OP_PHONE_START 0x30U  /* reply: [u16 credits][u16 frames per packet] */
 #define BLE_OP_PHONE_CREDITS 0x31U /* board -> phone: [u16 credits][u16 underruns] */
 #define BLE_OP_PHONE_END 0x32U    /* all audio sent: play the rest, then stop */
@@ -332,6 +336,33 @@ static int stream_start(struct bt_conn *conn)
     return PDM_Stream_Start(stream_sink, MIN(mtu_frames, BLE_AUDIO_MAX_FRAMES));
 }
 
+int Ble_Response_Notify(struct bt_conn *conn, const uint8_t *message, size_t length,
+                        bt_gatt_complete_func_t done, void *user_data)
+{
+    struct bt_gatt_notify_params params = {
+        .attr = &opengut_service.attrs[BLE_RESPONSE_VALUE_ATTR],
+        .data = message,
+        .len = (uint16_t)length,
+        .func = done,
+        .user_data = user_data,
+    };
+
+    if (!response_notify_enabled) {
+        return -EACCES;
+    }
+    if (length > Ble_Response_Max(conn)) {
+        return -EMSGSIZE;
+    }
+    return bt_gatt_notify_cb(conn, &params);
+}
+
+size_t Ble_Response_Max(struct bt_conn *conn)
+{
+    uint16_t mtu = bt_gatt_get_mtu(conn);
+
+    return (mtu > BLE_ATT_NOTIFY_OVERHEAD) ? (size_t)(mtu - BLE_ATT_NOTIFY_OVERHEAD) : 0U;
+}
+
 /* Sends [opcode][request id][result][payload] on the Response characteristic. */
 static void respond(struct bt_conn *conn,
                     uint8_t opcode,
@@ -477,6 +508,32 @@ static void handle_command(struct bt_conn *conn, const struct ble_command *comma
     case BLE_OP_SELECT_FILE:
         ret = Remote_Is_Running() ? -EBUSY : select_file(args, args_length);
         break;
+    case BLE_OP_READ_FILE:
+        if (args_length < 5U) {
+            ret = -EINVAL;
+            break;
+        }
+        ret = Ble_File_Read(conn, request_id, sys_get_le32(args), &args[4], args_length - 4U);
+        if (ret == 0) {
+            return; /* the file thread sends the data and the final reply */
+        }
+        break;
+    case BLE_OP_CANCEL_FILE:
+        Ble_File_Cancel();
+        ret = 0;
+        break;
+    case BLE_OP_FILE_SIZE: {
+        uint32_t size = 0U;
+        uint8_t reply[4];
+
+        ret = Remote_Is_Running() ? -EBUSY : Ble_File_Size(args, args_length, &size);
+        if (ret == 0) {
+            sys_put_le32(size, reply);
+            respond(conn, opcode, request_id, BLE_RESULT_OK, reply, sizeof(reply));
+            return;
+        }
+        break;
+    }
     case BLE_OP_PHONE_START: {
         uint16_t mtu_frames = bt_gatt_get_mtu(conn) - BLE_ATT_NOTIFY_OVERHEAD - PHONE_STREAM_HEADER_SIZE;
         uint8_t reply[4];
@@ -718,6 +775,7 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
     ARG_UNUSED(reason);
 
     (void)PDM_Stream_Stop();
+    Ble_File_Cancel();
     audio_notify_enabled = false;
     status_notify_enabled = false;
     response_notify_enabled = false;

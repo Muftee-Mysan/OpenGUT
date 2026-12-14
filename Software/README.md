@@ -19,6 +19,8 @@ The BHI360 IMU (v3 board, firmware 1.2.0+) has its own tools in [`imu_viewer/`](
 
 Firmware updates over Bluetooth (firmware 2.0.0+): [`ota/`](ota).
 
+Download recordings (WAV + `_imu.csv`) from the board's SD card over Bluetooth, without taking the card out (firmware 2.0.0+): [`board_files/`](board_files).
+
 ## Installation
 
 0. Install Python 3.12.13

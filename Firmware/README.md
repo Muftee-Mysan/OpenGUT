@@ -254,8 +254,8 @@ python ota_update.py info --name OpenGUT-XXXX     # after the board restarts
 
 What happens:
 1. The board must be idle: no recording, loopback or playback. During a mode the upload, and a reset request, are refused (`busy`). While an upload runs, starting a mode (Button 2 or the app) is refused: the mode LED blinks and the Status flags show *updating* (bit 7).
-2. The image goes to slot 1 (about 320 KB; a few minutes over Bluetooth). Then it is marked for a **test** boot and the board restarts.
-3. MCUboot checks the signature and swaps the slots (the LEDs stay off for about 20–40 s; **do not remove the battery now**). The swap resumes after a power loss, but a flat battery mid-swap is best avoided.
+2. The image goes to slot 1 (about 320 KB, about 35 s from a PC). Then it is marked for a **test** boot and the board restarts.
+3. MCUboot checks the signature and swaps the slots (the LEDs stay off for about 30 s; **do not remove the battery now**). The swap resumes after a power loss, but a flat battery mid-swap is best avoided.
 4. The new firmware confirms itself as soon as Bluetooth is up. If Bluetooth fails to start, it restarts at once and MCUboot puts the old firmware back. If it crashes or hangs before that point, the next reset (RESET button or power cycle) brings the old firmware back.
 
 An image signed with another key is refused by MCUboot and the old firmware keeps running. Settings, the IMU calibration and the SD card are not touched by an update.

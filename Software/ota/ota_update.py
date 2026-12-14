@@ -113,7 +113,7 @@ async def cmd_upload(args) -> None:
             print("Not resetting (--no-reset). The swap happens at the next reset.")
             return
         await client.request(ResetWrite())
-        print("Reset sent. The board swaps images (about 20-40 s), then reconnect and run `info`.")
+        print("Reset sent. The board swaps images (about 20-40 s), then run `info`.")
 
 
 def main() -> None:

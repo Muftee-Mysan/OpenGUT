@@ -133,6 +133,7 @@ The application uses about 320 KB of its 484 KB.
 | `src/imu_log.c` | Writes the `_imu.csv` next to each recording, with the clock-sync rows |
 | `src/imu_store.c` | Stores the IMU calibration and axis remap in flash (Zephyr settings, key `imu/cal`) |
 | `src/ble_imu.c` | Bluetooth IMU service: live IMU view and calibration commands |
+| `src/ble_file.c` | SD card downloads over Bluetooth (opcodes `0x22`–`0x24`) |
 | `src/ota.c` | Firmware updates: refuses an upload during a mode, confirms a new image once it works, rolls back if not |
 | `src/device_info.c` | Bluetooth Device Information service (firmware version, board) |
 | `pm_static.yml`, `sysbuild.conf`, `sysbuild/` | Flash layout and MCUboot configuration (MCUboot gets the same LDO / no-QSPI board fixes) |
@@ -286,6 +287,9 @@ Control opcodes (enable Response notifications to receive the replies):
 | `0x12` | – | Stop the running mode (as Button 2) | – |
 | `0x20` | – | List the `.wav` files in the card root, then in `REC/` (names prefixed `REC/`) | one reply per file `u16 index, u32 size, name`, then a final `u16 count` |
 | `0x21` | file name | Select the file Playback mode plays (until power-off); root or `REC/` | – |
+| `0x22` | `u32 offset`, file name | Download a file (any type, root or `REC/`, name up to 60 characters) from `offset` | many replies with result `1`: `u32 offset, data` (up to 237 bytes each), then result `0`: `u32 file size, u32 bytes sent` |
+| `0x23` | – | Cancel the running download (it ends with `-4`) | – |
+| `0x24` | file name | File size, e.g. before downloading the `_imu.csv` that goes with a recording | `u32 size` |
 | `0x30` | – | Start Playback from the phone (audio via Audio In) | `u16 credits, u16 frames per packet` |
 | `0x31` | – | *(board → phone, unsolicited)* credits returned as packets play | `u16 credits, u16 underruns` |
 | `0x32` | – | All phone audio sent: play what is queued, then stop | – |
@@ -294,6 +298,8 @@ Control opcodes (enable Response notifications to receive the replies):
 **Phone → actuator stream.** Audio In takes packets of `u16 seq, i16 predictor L, u8 index L, i16 predictor R, u8 index R` followed by one byte per stereo frame (IMA ADPCM, left in the low nibble). 8 kHz stereo, up to 236 frames (29.5 ms) per packet, about 66 kbps. The phone sends one packet per credit; the board starts with 16 credits (~470 ms buffered) and hands one back for every packet it plays, so the DAC sets the pace. If the radio stalls, the board plays silence and counts an underrun.
 
 The app and the buttons control the same state; every change is pushed on Status. Mode and file selections are refused with `-EBUSY` (`-16`) while a mode is running.
+
+**Downloads.** A download runs on its own low-priority thread, so other commands (cancel, stop) keep working. It is refused while a mode runs, and it stops with `-16` if a mode starts (Button 2 or the app): the recorder always has the card first. To resume after a disconnect, ask again from the number of bytes already received. About 60–70 kB/s from a PC, roughly real time for a 16 kHz stereo recording. `-5` (`EIO`) partway through means the file is damaged on the card from that point, typically a recording cut off by a power loss. The PC tool is [`../Software/board_files`](../Software/board_files).
 
 ### Other services
 | Service | UUID | Content |

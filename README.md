@@ -19,24 +19,24 @@ The gut plays a critical role in human physiology and cognition through the gut�
 |---|---|
 | [`Hardware/`](Hardware) | Every PCB revision (v1, v2, v3, v4 / FYPv1): Altium and KiCad sources, JLCPCB order files (Gerbers, BOM, CPL), schematics, 3D models, photos |
 | [`Enclosure/`](Enclosure) | 3D-printable enclosures per board: CAD sources, STL files, assembly guide |
-| [`Firmware/`](Firmware) | One firmware for boards v1–v3 (record, playback, real-time loopback, Bluetooth LE), plus the [firmware history](Firmware/archive) |
-| [`App/`](App) | **OpenGUT Live** Android app: live microphone view, mode control, SD playback, streaming audio from the phone to the actuator |
-| [`Software/`](Software) | Desktop software: device configuration (`config.json`), waveform/spectrogram viewer, filtering (high-pass, AudioSep), annotation |
+| [`Firmware/`](Firmware) | Firmware for the v3 board: record (audio + IMU), playback, real-time loopback, Bluetooth LE; plus the [firmware history](Firmware/archive) |
+| [`App/`](App) | **OpenGUT Live** Android app: live microphone and IMU view, mode control, SD playback, streaming audio from the phone to the actuator |
+| [`Software/`](Software) | Desktop software: device configuration (`config.json`), waveform/spectrogram viewer, filtering (high-pass, AudioSep), annotation; [IMU viewer, calibration and IMU file tools](Software/imu_viewer) |
 | [`CHANGELOG.md`](CHANGELOG.md) | Release notes and the project timeline |
 
 ## 🔧 Board versions
 
 | Version | Date | Design | MCU | Highlights | Firmware |
 |---|---|---|---|---|---|
-| [**v1**](Hardware/v1) | Feb 2026 | Altium | nRF52840 (BT840F) | First PCB; screw-terminal actuator output | `board-v1` (untested) |
-| [**v2**](Hardware/v2) | May – Jun 2026 | KiCad | nRF52840 (BT840F) | Adds BHI360 IMU and 3.5 mm audio jack | `board-v2` |
-| [**v3**](Hardware/v3) | Jun 2026 | Altium | nRF52840 (BT840F) | **Current board**, JLCPCB-assembled | `board-v3` |
+| [**v1**](Hardware/v1) | Feb 2026 | Altium | nRF52840 (BT840F) | First PCB; screw-terminal actuator output | last: v1.1.0 (untested) |
+| [**v2**](Hardware/v2) | May – Jun 2026 | KiCad | nRF52840 (BT840F) | Adds BHI360 IMU and 3.5 mm audio jack | last: v1.1.0 |
+| [**v3**](Hardware/v3) | Jun 2026 | Altium | nRF52840 (BT840F) | **Current board**, JLCPCB-assembled; IMU recorded from 1.2.0 | `board-v3` (current) |
 | [**v4 / FYPv1**](Hardware/v4-FYPv1) | Oct – Dec 2026 | KiCad | nRF5340 (BT40F) | nPM1300 PMIC with USB-C charging, 4 mics, BMI270 IMU | not yet |
 
 Full comparison: [`Hardware/README.md`](Hardware/README.md).
 
 ## ⚙️ Supported Modes
-- **Logger (Record) Mode**: Long-term gut sound recording to the SD card
+- **Logger (Record) Mode**: Long-term gut sound recording to the SD card, with the IMU (accelerometer, gyroscope) on the same time axis for motion-noise cancellation
 - **Playback Mode**: Audio/haptic rendering of gut signals from the SD card or streamed from the phone
 - **Real-time Loopback Mode**: Live sensing and feedback
 
@@ -46,7 +46,7 @@ Full comparison: [`Hardware/README.md`](Hardware/README.md).
 
 1. **Download** from the [latest release](https://github.com/Muftee-Mysan/OpenGUT/releases/latest):
    - `OpenGUT-Live-vX.Y.Z.apk`: the Android app
-   - `OpenGUT-Firmware-vX.Y.Z-board-vN.hex`: the firmware for **your board** (v1, v2 or v3; see [which file for which board](Firmware/README.md#which-file-for-which-board))
+   - `OpenGUT-Firmware-vX.Y.Z-board-v3.hex`: the firmware for the v3 board (v1 and v2: use [release v1.1.0](https://github.com/Muftee-Mysan/OpenGUT/releases/tag/v1.1.0); see [which file for which board](Firmware/README.md#which-file-for-which-board))
 2. **Flash the PCB** with an nRF52840 DK: [Firmware → Flash a ready-made firmware](Firmware/README.md#1-flash-a-ready-made-firmware-no-build-tools-needed).
 3. **Prepare a microSD card** (FAT32). Optionally put WAV stimuli in the root, and a `config.json` exported from the [desktop software](Software).
 4. **Install OpenGUT Live** on an Android phone: [App → Install the app](App/README.md#install-the-app-no-tools-needed).

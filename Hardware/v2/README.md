@@ -1,6 +1,6 @@
 # OpenGUT v2
 
-**Designed:** May – June 2026 (added to the project on 5 Jun 2026) · **Tool:** KiCad 9 · **Status:** working, flashed with firmware v1.1.0 (Dec 2026)
+**Designed:** May – June 2026 (added to the project on 5 Jun 2026) · **Tool:** KiCad 9 · **Status:** working, last supported firmware v1.1.0 (Dec 2026)
 
 A KiCad redesign of v1 that adds a BHI360 IMU (for motion-noise cancellation), replaces the screw terminal with a 3.5 mm audio jack, and moves to a 2-layer board. In early notes and firmware this board is also called **v1.5**.
 
@@ -16,7 +16,7 @@ A KiCad redesign of v1 that adds a BHI360 IMU (for motion-noise cancellation), r
 | Microphones | 2 × SPH0641LU4H-1 PDM MEMS: MK1 body, MK2 ambient |
 | Storage | microSD (Molex 104031-0811), SPI, with card-detect |
 | Audio out | PCM5102A I2S DAC → 3.5 mm jack (CUI SJ-3524-SMT) |
-| IMU | Bosch BHI360 (I2C), not used by the firmware yet |
+| IMU | Bosch BHI360 (I2C), not used by the v1.1.0 firmware (IMU support starts with 1.2.0, v3 only) |
 | Power | JST-PH 2-pin battery connector, slide switch, LT1763 LDOs (3.3 V, 1.8 V) |
 | User interface | MODE, START/STOP and RESET buttons, 4 mode LEDs + power LED |
 | Programming | 10-pin 1.27 mm SWD header (labelled DEBUG OUT on the silkscreen) |
@@ -30,7 +30,7 @@ A KiCad redesign of v1 that adds a BHI360 IMU (for motion-noise cancellation), r
 | [`Images/`](Images) | KiCad 3D renders |
 
 ## Firmware
-Use **`OpenGUT-Firmware-vX.Y.Z-board-v2.hex`** from the [releases](https://github.com/Muftee-Mysan/OpenGUT/releases). It is built with [`Firmware/boards/opengut_v2.overlay`](../../Firmware/boards/opengut_v2.overlay). Tested on a v2 board on 11 Dec 2026.
+v2 is no longer supported by new firmware. Use **`OpenGUT-Firmware-v1.1.0-board-v2.hex`** from release [v1.1.0](https://github.com/Muftee-Mysan/OpenGUT/releases/tag/v1.1.0), the last one for this board. It is built with [`Firmware/boards/opengut_v2.overlay`](https://github.com/Muftee-Mysan/OpenGUT/blob/v1.1.0/Firmware/boards/opengut_v2.overlay) (in the `v1.1.0` tag). Tested on a v2 board on 11 Dec 2026.
 
 | Function | Pins |
 |---|---|

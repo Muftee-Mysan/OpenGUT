@@ -12,7 +12,7 @@ Every OpenGUT board revision, from the first prototype to the current FYP board.
 | **IMU** | – | BHI360 | BHI360 | BMI270 |
 | **Power** | JST-PH battery, LT1763 2.5 V LDO | JST-PH battery, LT1763 3.3 V + 1.8 V | JST-PH battery, LT1763 3.3 V + 1.8 V | LiPo + USB-C, **nPM1300** PMIC (charger) |
 | **PCB** | 4-layer | 2-layer | 4-layer | 4-layer, 44 × 44 mm, ENIG |
-| **Firmware** | [`board-v1`](../Firmware#which-file-for-which-board) (untested) | [`board-v2`](../Firmware#which-file-for-which-board) | [`board-v3`](../Firmware#which-file-for-which-board) | not yet written |
+| **Firmware** | last: [v1.1.0](https://github.com/Muftee-Mysan/OpenGUT/releases/tag/v1.1.0) `board-v1` (untested) | last: [v1.1.0](https://github.com/Muftee-Mysan/OpenGUT/releases/tag/v1.1.0) `board-v2` | [current](../Firmware#which-file-for-which-board) `board-v3` | not yet written |
 | **Enclosure** | [v1-v2](../Enclosure/v1-v2) | [v1-v2](../Enclosure/v1-v2) | [v3](../Enclosure/v3) | guidelines only |
 | **Status** | Retired | Working | **In use** | Ordered from JLCPCB (Dec 2026) |
 | **Folder** | [`v1/`](v1) | [`v2/`](v2) | [`v3/`](v3) | [`v4-FYPv1/`](v4-FYPv1) |
@@ -26,7 +26,7 @@ Every OpenGUT board revision, from the first prototype to the current FYP board.
   <em>v1 (annotated render), v2 (render), v3 (assembled) and v4 / FYPv1 (render).</em>
 </p>
 
-> **v1, v2 and v3 have different pin maps.** Flash the firmware file made for your board. The pin maps are compared in [`../Firmware/README.md`](../Firmware/README.md#5-pin-maps).
+> **v1, v2 and v3 have different pin maps.** Flash the firmware file made for your board. From firmware 1.2.0 (IMU support) only v3 is supported; v1 and v2 stay on [v1.1.0](https://github.com/Muftee-Mysan/OpenGUT/releases/tag/v1.1.0), whose README compares all three pin maps ([v1.1.0 pin maps](https://github.com/Muftee-Mysan/OpenGUT/blob/v1.1.0/Firmware/README.md#5-pin-maps)).
 
 ## Folder layout
 

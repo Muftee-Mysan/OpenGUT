@@ -7,6 +7,7 @@ Connects to an OpenGUT PCB over Bluetooth LE to:
 - **Play SD files to the actuator:** browse the `.wav` files on the board's SD card (stimuli in the root, recordings in `REC/`) and play one
 - **Stream audio from the phone to the actuator:** pick an MP3, AAC/M4A, WAV, FLAC or OGG file on the phone; it is decoded, resampled to 8 kHz stereo and streamed to the DAC
 - **Name recordings with the date and time:** the app gives the board the phone's clock on every connect
+- **Watch the IMU** (v3 board, firmware 1.2.0+): acceleration and rotation rate live, the IMU's state and calibration, and whether the current recording is logging the IMU
 
 Android 8.0 or newer with Bluetooth LE. Tested on a Samsung Galaxy S24+ (Android 16).
 
@@ -29,6 +30,11 @@ Android 8.0 or newer with Bluetooth LE. Tested on a Samsung Galaxy S24+ (Android
 4. **Playback** tab:
    - **Play from phone:** *Choose file* → *Play*. LED3 blinks while the actuator plays; *Stop* or Button 2 stops it.
    - **SD card:** tap a file to select it, or ▶ to play it straight away.
+5. **IMU** tab (only shown when the board's firmware has the IMU):
+   - The card at the top shows the IMU's state, rates and ranges, calibration and accuracy. While recording it shows how many IMU rows went into the `_imu.csv` and how many were dropped (should stay 0). If the IMU failed at power-up it says at which step.
+   - **Start IMU view** plots the last 10 s of acceleration (g) and rotation rate (°/s), x red, y green, z blue, on fixed scales (🔍− / 🔍+ per plot). It uses the board's `config.json` settings and also works during a recording.
+   - The 🌐 button switches acceleration to *gravity removed*. **Zero** subtracts the last second's average, so small movements fit a small scale; **Unzero** undoes it. Both only change the plot.
+   - While recording, the Live tab's mode card shows *IMU: logging to _imu.csv* (or a red warning if the IMU is not logging).
 
 The live view is for watching only; full-quality audio is always recorded on the SD card.
 
@@ -55,13 +61,17 @@ The live view is for watching only; full-quality audio is always recorded on the
 flutter analyze
 flutter test
 ```
-The tests cover the Bluetooth packet formats, the live-view buffer's gap detection, and the ADPCM encoder used for phone audio.
+The tests cover the Bluetooth packet formats (including the IMU data and status), the live-view buffers' gap detection, and the ADPCM encoder used for phone audio.
 
 ### Build a release APK
 ```bash
 flutter build apk --release
 # -> build/app/outputs/flutter-apk/app-release.apk
+# phones only need arm64; this is a third of the size and downloads one engine file:
+flutter build apk --release --target-platform android-arm64
 ```
+
+If the build stops for a long time at `configureCMakeRelease`, check that *SDK Manager → SDK Tools → CMake 3.22.1* is really installed (a half-installed, empty `Sdk/cmake/3.22.1` folder makes Gradle try to download it again). After a Flutter upgrade the first build downloads the new Flutter engine (about 40 MB per CPU type), which is slow on a slow network.
 
 Release APKs are signed with the key named in `android/key.properties`:
 
@@ -83,6 +93,8 @@ That file and the keystore are **never committed** (see `android/.gitignore`). W
 | `lib/playback_tab.dart` | SD file browser and phone-to-actuator streaming |
 | `lib/audio_buffer.dart`, `lib/waveform_painter.dart` | Rolling 5 s buffer and waveform drawing |
 | `lib/phone_stream.dart`, `lib/adpcm.dart` | Phone audio: decode, IMA ADPCM, credit-based sending |
+| `lib/imu.dart` | IMU service: UUIDs, data packets, status, rolling buffers on the BHI360 clock |
+| `lib/imu_tab.dart` | IMU tab: status card and live plots |
 | `android/.../AudioDecoder.kt` | Native MP3/AAC/WAV/FLAC/OGG decoding (MediaCodec) and resampling to 8 kHz |
 
 ### Third-party licences

@@ -1,6 +1,6 @@
 # OpenGUT Firmware
 
-One firmware for every nRF52840 OpenGUT board (**v1, v2 and v3**, Fanstel BT840F module). It records the two PDM microphones to the SD card, plays audio to the haptic actuator through the PCM5102A DAC, loops the microphones back to the actuator live, and talks to the **OpenGUT Live** Android app over Bluetooth LE.
+Firmware for the **v3** OpenGUT board (Fanstel BT840F, nRF52840). It records the two PDM microphones to the SD card, together with the **BHI360 IMU** (accelerometer and gyroscope, for motion-noise cancellation), plays audio to the haptic actuator through the PCM5102A DAC, loops the microphones back to the actuator live, and talks to the **OpenGUT Live** Android app over Bluetooth LE.
 
 - Built with **nRF Connect SDK (NCS) v3.2.1** (Zephyr 4.2)
 - Current version: see [`VERSION`](VERSION); changes per release in [`../CHANGELOG.md`](../CHANGELOG.md)
@@ -8,15 +8,12 @@ One firmware for every nRF52840 OpenGUT board (**v1, v2 and v3**, Fanstel BT840F
 - The v4 / FYPv1 board (nRF5340) needs its own firmware, not written yet
 
 ### Which file for which board
-The boards are wired differently, so each has its own build. Release files are named `OpenGUT-Firmware-vX.Y.Z-board-vN.hex`:
+| Board | Firmware |
+|---|---|
+| [v3](../Hardware/v3) (current) | `OpenGUT-Firmware-vX.Y.Z-board-v3.hex` from the [latest release](https://github.com/Muftee-Mysan/OpenGUT/releases/latest) |
+| [v1](../Hardware/v1), [v2](../Hardware/v2) | **No longer supported.** The last firmware for them is [v1.1.0](https://github.com/Muftee-Mysan/OpenGUT/releases/tag/v1.1.0) (`…-board-v1.hex`, `…-board-v2.hex`); its source, with the v1/v2 overlays, is the [`v1.1.0` tag](https://github.com/Muftee-Mysan/OpenGUT/tree/v1.1.0/Firmware). |
 
-| Board | Release file | Built with | Tested |
-|---|---|---|---|
-| [v3](../Hardware/v3) (current) | `…-board-v3.hex` | [`nrf52840dk_nrf52840.overlay`](nrf52840dk_nrf52840.overlay) (default) | Yes |
-| [v2](../Hardware/v2) | `…-board-v2.hex` | default + [`boards/opengut_v2.overlay`](boards/opengut_v2.overlay) | Yes (11 Dec 2026) |
-| [v1](../Hardware/v1) | `…-board-v1.hex` | default + [`boards/opengut_v1.overlay`](boards/opengut_v1.overlay) | Not yet |
-
-Not sure which board you have? Compare it with the pictures in [`../Hardware`](../Hardware). A file for the wrong board does no damage, but the microphones, SD card, audio and buttons will not work.
+Not sure which board you have? Compare it with the pictures in [`../Hardware`](../Hardware).
 
 ---
 
@@ -26,7 +23,7 @@ Not sure which board you have? Compare it with the pictures in [`../Hardware`](.
 - The OpenGUT PCB with a charged battery (or another supply on the battery connector)
 - An **nRF52840 DK** (used as the programmer) and its USB cable
 - The 10-pin 1.27 mm SWD cable (DK **Debug Out** → PCB **Debug In**)
-- The `.hex` for your board (see the table above) from the [latest release](https://github.com/Muftee-Mysan/OpenGUT/releases/latest)
+- `OpenGUT-Firmware-vX.Y.Z-board-v3.hex` from the [latest release](https://github.com/Muftee-Mysan/OpenGUT/releases/latest)
 
 ### Wiring
 1. Plug the DK into your computer (the USB port next to the DK's power switch) and switch the DK **on**.
@@ -36,22 +33,22 @@ Not sure which board you have? Compare it with the pictures in [`../Hardware`](.
 ### Option A: nRF Connect for Desktop (graphical)
 1. Install [nRF Connect for Desktop](https://www.nordicsemi.com/Products/Development-tools/nRF-Connect-for-Desktop) and open the **Programmer** app.
 2. Select the DK in the device list (top left).
-3. **Add file** → choose `OpenGUT-Firmware-vX.Y.Z-board-vN.hex`.
-4. Click **Erase & write**. When it finishes, the PCB restarts: all four LEDs light briefly, then LED1 stays on.
+3. **Add file** → choose `OpenGUT-Firmware-vX.Y.Z-board-v3.hex`.
+4. Click **Write** (not *Erase all*, which also deletes the IMU calibration; see below). When it finishes, the PCB restarts: all four LEDs light briefly, then LED1 stays on.
 
 ### Option B: command line
 Install the [nRF Util](https://www.nordicsemi.com/Products/Development-tools/nRF-Util) `device` command (or the older nRF Command Line Tools with `nrfjprog`), then:
 
 ```bash
 # nRF Util
-nrfutil device program --firmware OpenGUT-Firmware-vX.Y.Z-board-vN.hex --options chip_erase_mode=ERASE_RANGES_TOUCHED_BY_FIRMWARE
+nrfutil device program --firmware OpenGUT-Firmware-vX.Y.Z-board-v3.hex --options chip_erase_mode=ERASE_RANGES_TOUCHED_BY_FIRMWARE
 nrfutil device reset
 
 # or nrfjprog
-nrfjprog --program OpenGUT-Firmware-vX.Y.Z-board-vN.hex --sectorerase --verify --reset
+nrfjprog --program OpenGUT-Firmware-vX.Y.Z-board-v3.hex --sectorerase --verify --reset
 ```
 
-`--sectorerase` (or `ERASE_RANGES_TOUCHED_BY_FIRMWARE`) keeps the chip's UICR settings intact.
+`--sectorerase` (or `ERASE_RANGES_TOUCHED_BY_FIRMWARE`) keeps the chip's UICR settings and the **IMU calibration** (stored at the top of the flash) intact. A chip erase (`--chiperase`, *Erase all*, `--recover`) deletes the calibration: redo it with the [IMU viewer](../Software/imu_viewer).
 
 ### Check it worked
 After a reset the board shows all LEDs for half a second, then **LED1** (Record mode). On a phone, the **OpenGUT Live** app (or nRF Connect for Mobile) should find a device called `OpenGUT-XXXX`.
@@ -61,7 +58,7 @@ After a reset the board shows all LEDs for half a second, then **LED1** (Record 
 |---|---|
 | `Unable to connect to a debugger` | Close other tools using the DK (nRF Connect for VS Code, another Programmer window), unplug and re-plug the DK's USB. |
 | The DK programs itself instead of the PCB | The PCB is not powered: check the battery and the PCB power switch. |
-| `Access protection is enabled` | Run `nrfjprog --recover` (or *Erase all* in the Programmer). This erases the whole chip, then flash again. |
+| `Access protection is enabled` | Run `nrfjprog --recover` (or *Erase all* in the Programmer). This erases the whole chip, including the IMU calibration; flash again, then recalibrate. |
 | Board does nothing after flashing | Press the PCB's RESET button or power-cycle it. |
 
 ---
@@ -69,23 +66,19 @@ After a reset the board shows all LEDs for half a second, then **LED1** (Record 
 ## 2. Build from source
 
 1. Install **nRF Connect SDK v3.2.1** and its toolchain. The easiest way is [nRF Connect for VS Code](https://www.nordicsemi.com/Products/Development-tools/nRF-Connect-for-VS-Code): *Manage SDKs → v3.2.1*, *Manage toolchains → v3.2.1*.
-2. Build this folder for the board target **`nrf52840dk/nrf52840`**. The overlay [`nrf52840dk_nrf52840.overlay`](nrf52840dk_nrf52840.overlay) is applied automatically and maps everything to the **v3** PCB. For v1 or v2, add that board's overlay on top:
-   - **VS Code:** *Add build configuration* → board `nrf52840dk/nrf52840`. For v1/v2, add `boards/opengut_v1.overlay` or `boards/opengut_v2.overlay` under *Extra Devicetree overlays*. Then *Build*.
+2. Build this folder for the board target **`nrf52840dk/nrf52840`**. The overlay [`nrf52840dk_nrf52840.overlay`](nrf52840dk_nrf52840.overlay) is applied automatically and maps everything to the **v3** PCB.
+   - **VS Code:** *Add build configuration* → board `nrf52840dk/nrf52840` → *Build*.
    - **Command line** (from an NCS toolchain shell, inside this folder):
      ```bash
-     # v3 (default)
      west build -b nrf52840dk/nrf52840 -d build_v3
-     # v2
-     west build -b nrf52840dk/nrf52840 -d build_v2 -- -DEXTRA_DTC_OVERLAY_FILE=boards/opengut_v2.overlay
-     # v1
-     west build -b nrf52840dk/nrf52840 -d build_v1 -- -DEXTRA_DTC_OVERLAY_FILE=boards/opengut_v1.overlay
      ```
-3. Flash with the DK wired as above: `west flash -d build_v3` (or *Flash* in VS Code). The image is `build_vN/merged.hex`, the same file the releases provide.
+3. Flash with the DK wired as above: `west flash -d build_v3` (or *Flash* in VS Code). The image is `build_v3/merged.hex`, the same file the releases provide. `west flash` erases only the sectors it writes, so the IMU calibration is kept.
 
 ### Board notes (why the overlay looks the way it does)
 - **Regulators:** the PCB has no DC/DC inductors, so both regulators run in LDO mode (`&reg0` disabled, `&reg1` LDO). The chip runs in normal-voltage mode from the 3.0 V CPVDD LDO.
 - **QSPI is disabled:** the DK's QSPI flash pins (P0.17, P0.19–P0.23) would clash with the I2S LRCLK and PDM CLOCK.
 - **32 kHz clock:** the internal RC oscillator, calibrated (`CONFIG_CLOCK_CONTROL_NRF_K32SRC_RC`).
+- **IMU:** I2C0 (TWIM, 400 kHz) on P0.26/P0.27, reset and interrupt lines in `zephyr,user` (`imu-reset-gpios`, `imu-int-gpios`). The BHI360 has no flash of its own: the firmware uploads the Bosch BHI360 firmware image ([`lib/bhi360`](lib/bhi360)) to its RAM at every power-up, which takes about 2 s. A build whose devicetree has no IMU compiles the IMU code as stubs.
 
 ### Source layout
 | File | What it does |
@@ -97,6 +90,10 @@ After a reset the board shows all LEDs for half a second, then **LED1** (Record 
 | `src/ble.c` | Bluetooth LE: advertising, GATT service, commands and responses |
 | `src/remote.c` | Shared state between Bluetooth and the main loop; board clock set by the phone |
 | `src/app_config.c` | Reads `config.json` from the SD card |
+| `src/imu.c` | BHI360 bring-up, sensor configuration, calibration operations, data from the BHI360 FIFO |
+| `src/imu_log.c` | Writes the `_imu.csv` next to each recording, with the clock-sync rows |
+| `src/imu_store.c` | Stores the IMU calibration and axis remap in flash (Zephyr settings, key `imu/cal`) |
+| `src/ble_imu.c` | Bluetooth IMU service: live IMU view and calibration commands |
 | `src/SD.c`, `led.c`, `switches.c` | SD card, LEDs, buttons |
 
 ---
@@ -113,7 +110,7 @@ After a reset the board shows all LEDs for half a second, then **LED1** (Record 
 
 **LED4** is on while a phone is connected.
 
-Recordings go into the `REC/` folder on the card and are never overwritten. Each is numbered one past the highest existing recording, zero-padded so they sort in order: `REC/rec0001.wav`, `REC/rec0002.wav`, ... When the phone app is connected it sets the board's clock, and names also carry the date and time: `REC/rec0042_2026-10-12_14-30-05.wav` (the clock is lost at power-off; the number always stays).
+Recordings go into the `REC/` folder on the card and are never overwritten. With the IMU on (the default), every recording also gets an IMU file with the same name: `REC/rec0001.wav` + `REC/rec0001_imu.csv` (see [IMU recording](#imu-recording)). Each is numbered one past the highest existing recording, zero-padded so they sort in order: `REC/rec0001.wav`, `REC/rec0002.wav`, ... When the phone app is connected it sets the board's clock, and names also carry the date and time: `REC/rec0042_2026-10-12_14-30-05.wav` (the clock is lost at power-off; the number always stays).
 
 ### Controls
 
@@ -151,6 +148,56 @@ All keys are optional.
 | `file_name` | recording base name (`.wav` optional, up to 31 characters) | `rec` |
 | `audio_file_name` | WAV file to play | `playback.wav` |
 | `duration` | loopback duration in ms, `0` = until Button 2 | `0` |
+| `imu` | `true` / `false`: record the IMU next to each WAV (and offer the live IMU view) | `true` |
+| `imu_rate` | IMU rate in Hz: `25`, `50`, `100`, `200`, `400` (gravity runs at up to 50 Hz) | `100` |
+| `imu_accel_range` | accelerometer range in g: `2`, `4`, `8`, `16` | `4` |
+| `imu_gyro_range` | gyroscope range in °/s: `125`, `250`, `500`, `1000`, `2000` | `250` |
+
+### IMU recording
+The IMU runs only while recording (or while the app shows the live IMU view), so it costs no power otherwise. `REC/rec0001_imu.csv` holds the **raw counts** in long format, one row per sample, plus clock rows that let a PC put every IMU sample on the audio's time axis:
+
+```
+# OpenGUT IMU log v1, firmware 1.2.0
+# wav rec0001.wav, audio_rate_hz 16000, channels 2
+# clocks: ticks = BHI360 time (1/64000 s); uptime = nRF uptime (1/32768 s); frames = audio frames recorded when a block arrived
+# imu BHI360 kernel 2380, accel_range_g 4, gyro_range_dps 250, rate_hz 100, gravity_rate_hz 50, linear_accel 1, motion_events 1
+# axes 1,0,0,0,-1,0,0,0,-1 (row-major, out = M * chip; z = out of skin once set), calib_flags 0x1F, ...
+# scale: a, gr, la counts * accel_range_g / 32768 = g; g counts * gyro_range_dps / 32768 = deg/s
+ticks,sensor,x,y,z
+123456789,a,12,-40,8190
+123456789,g,-3,1,0
+123457429,gr,10,-38,8192
+...
+123520000,sync,9876543210,0,0
+,audio,1600,331776,
+```
+
+| `sensor` | Row | Meaning |
+|---|---|---|
+| `a`, `g` | `ticks,a,x,y,z` | accelerometer / gyroscope, calibrated and remapped (z out of the skin) |
+| `gr`, `la` | `ticks,gr,x,y,z` | gravity vector / linear acceleration (gravity removed), accelerometer scale |
+| `am`, `nm` | `ticks,am,0,0,0` | any-motion / no-motion event |
+| `acc` | `ticks,acc,sensor_id,accuracy,0` | calibration accuracy changed (0 unreliable – 3 high) |
+| `sync` | `bhi_ticks,sync,uptime,0,0` | about once a second: BHI360 time (40 bit) and nRF uptime of the same interrupt edge |
+| `audio` | `,audio,frames,uptime,` | every audio block: frames recorded so far and the nRF uptime when the block arrived |
+
+`ticks` is the low 32 bits of the BHI360 clock (wraps after 18.6 h). If the SD card falls behind, IMU rows are dropped (never audio); the count is in the app and the IMU status. If the IMU failed at power-up, the file holds only an `imu unavailable` line and the audio is recorded normally.
+
+Convert a file to seconds on the audio clock and to g and °/s with [`Software/imu_viewer/imu_convert.py`](../Software/imu_viewer/README.md#recordings-convert-and-check-sync).
+
+### IMU calibration
+Stored in the nRF flash and applied at every power-up, so it survives power-off and firmware updates (not a chip erase). Run it once per board with the [IMU viewer](../Software/imu_viewer/README.md#calibration-and-checks), device **skin side down on a level table**:
+
+| Step | What it does |
+|---|---|
+| Self-test | BHI360 built-in accelerometer and gyroscope test |
+| Set axes | The axis pointing up becomes +z, so z points out of the skin (right-handed; the matrix is in the IMU status and in every `_imu.csv` header) |
+| Accel offsets | Fast offset compensation (FOC); needs a level surface (the viewer refuses more than 2° of tilt) |
+| Gyro calibration | Gyroscope component re-trim (CRT) and offset compensation |
+| Save | Stores axes and offsets (settings key `imu/cal`) |
+| Clear | Deletes the stored calibration and restarts the IMU |
+
+Calibration commands are refused while recording.
 
 ---
 
@@ -158,13 +205,13 @@ All keys are optional.
 
 The PCB advertises as `OpenGUT-XXXX` (unique per board). The phone can turn on a live 4 kHz stereo stream for visualisation. It is independent of the modes: it works while recording, during loopback, or on its own (to check the signal before recording). The SD card always keeps the full-quality recording; the stream is best effort and drops packets rather than slowing the recording.
 
-Service `4f470001-7e2b-4c5e-9b3a-2d6f70656e47`:
+Service `4f470001-7e2b-4c5e-9b3a-2d6f70656e47` (protocol version 3):
 
 | Characteristic | UUID | Properties | Content |
 |---|---|---|---|
 | Audio | `4f470002-…` | notify | `u32 first_frame` then up to 60 frames of `int16 L, int16 R` (4 kHz, little-endian). A jump in `first_frame` means packets were dropped |
 | Control | `4f470003-…` | write | `[u8 opcode][u8 request id][arguments]`, see below. A single `0x01` / `0x02` byte also starts / stops the stream |
-| Status | `4f470004-…` | read, notify (1 s and on every change) | `u8 version (2), u8 flags (b0 streaming, b1 recording, b2 loopback, b3 mode running, b4 phone audio), u8 selected_mode (0 record, 1 loopback, 2 playback), u8 channels, u16 stream_rate, u16 capture_rate, u32 sent_packets, u32 dropped_packets, u32 mode_elapsed_ms, i8 last_result, u16 playback_progress (0–1000), u8 file_length, playback file name` |
+| Status | `4f470004-…` | read, notify (1 s and on every change) | `u8 version (3), u8 flags (b0 streaming, b1 recording, b2 loopback, b3 mode running, b4 phone audio, b5 IMU present, b6 the current recording has an IMU file), u8 selected_mode (0 record, 1 loopback, 2 playback), u8 channels, u16 stream_rate, u16 capture_rate, u32 sent_packets, u32 dropped_packets, u32 mode_elapsed_ms, i8 last_result, u16 playback_progress (0–1000), u8 file_length, playback file name` |
 | Response | `4f470005-…` | notify | `[u8 opcode][u8 request id][i8 result][payload]`: result `0` done, `1` list entry (more follow), negative = errno |
 | Audio In | `4f470006-…` | write without response | Phone → actuator audio, see below |
 
@@ -189,30 +236,47 @@ Control opcodes (enable Response notifications to receive the replies):
 
 The app and the buttons control the same state; every change is pushed on Status. Mode and file selections are refused with `-EBUSY` (`-16`) while a mode is running.
 
+### IMU service
+Service `4f470101-7e2b-4c5e-9b3a-2d6f70656e47`, next to the main service. Used by the app's IMU tab and by the [IMU viewer](../Software/imu_viewer).
+
+| Characteristic | UUID | Properties | Content |
+|---|---|---|---|
+| Data | `4f470102-…` | notify | `u8 seq, u8 count`, then `count` records of `u8 kind, u32 ticks, i16 x, i16 y, i16 z` (11 bytes; up to 22 per packet). `seq` restarts at 0 when a live view starts; a jump means packets were dropped |
+| Control | `4f470103-…` | write | opcodes below. Errors come back as ATT errors: *procedure in progress* while recording, *not supported* with no working IMU, *value not allowed* for bad settings |
+| Status | `4f470104-…` | read, notify (1 s and on every change) | `imu_status_t` in [`src/imu.h`](src/imu.h), 80 bytes: state (0 booting, 1 ready, 2 streaming, 3 error, 4 busy, 5 off), bring-up stage and error, ranges, actual rates, records sent/dropped, accuracy, last operation and result, self-test, calibration flags and offsets, axis matrix, users (b0 recording, b1 live view), IMU file open, rows written and dropped |
+
+Record kinds: 0 accelerometer, 1 gyroscope, 2 gravity, 3 linear acceleration, 4 any-motion, 5 no-motion, 6 accuracy (`x` = sensor id, `y` = accuracy). Scale as in the IMU file.
+
+| Opcode | Arguments | Action |
+|---|---|---|
+| `0x01` | none, or `u16 rate_hz, u16 accel_range_g, u16 gyro_range_dps` [`, u16 gravity_rate_hz, u8 flags`] | Start the live view; with no arguments it uses the `config.json` settings. During a recording the recording's settings are used. Flags: b0 linear acceleration, b1 motion events |
+| `0x02` | – | Stop the live view (also on disconnect, or when Data notifications are turned off) |
+| `0x03` | – | Restart the IMU (bring-up again) |
+| `0x10` | – | Self-test |
+| `0x11` | – | Accelerometer offsets (FOC), device level and still |
+| `0x12` | – | Gyroscope calibration (CRT + offsets), device still |
+| `0x13` | – | Save calibration and axes to flash |
+| `0x14` | – | Clear the stored calibration |
+| `0x15` | `i8 m[9]` (each −1, 0, 1) | Set the axis matrix, row-major, out = M · chip |
+
+Operations run in the background; follow them in Status (`op`, `op_result`: 1 running, 0 done, negative = error).
+
 ---
 
-## 5. Pin maps
+## 5. Pin map (v3)
 
-Differences from v3 are in **bold**.
+| Function | Pin |
+|---|---|
+| Switch 1 (MODE) | P1.10 |
+| Switch 2 (START/STOP) | P0.11 |
+| LED 1 / 2 / 3 / 4 | P1.11 / P1.12 / P1.13 / P1.14 |
+| SD SCK / MOSI / MISO / CS | P0.14 / P1.04 / P1.03 / P0.16 |
+| SD card detect | P1.07 |
+| I2S BCLK / LRCLK / SDOUT / MCLK | P0.12 / P0.20 / P0.15 / P1.09 |
+| PDM CLOCK / DATA | P0.21 / P1.08 |
+| IMU (BHI360, I2C address 0x28) | P0.26 SDA, P0.27 SCL, P1.05 RESETN, P1.06 HIRQ |
+| Debug | pad 15 SWCLK, pad 16 SWDIO, P1.00 SWO, P0.18 RESET |
 
-| Function | v3 (default overlay) | v2 (`boards/opengut_v2.overlay`) | v1 (`boards/opengut_v1.overlay`, untested) |
-|---|---|---|---|
-| Switch 1 (MODE) | P1.10 | **P1.02** | **P1.06** |
-| Switch 2 (START/STOP) | P0.11 | **P1.10** | **P0.28** |
-| LED 1 / 2 / 3 / 4 | P1.11 / P1.12 / P1.13 / P1.14 | **P1.14 / P1.13 / P1.12 / P1.11** | **P1.14 / P1.13 / P1.12 / P1.11** |
-| SD SCK | P0.14 | **P0.07** | P0.14 |
-| SD MOSI | P1.04 | **P1.06** | **P0.27** |
-| SD MISO | P1.03 | **P1.05** | **P0.26** |
-| SD CS | P0.16 | **P1.04** | P0.16 |
-| SD card detect | P1.07 | P1.07 | – |
-| I2S BCLK / LRCLK | P0.12 / P0.20 | P0.12 / P0.20 | P0.12 / P0.20 |
-| I2S SDOUT | P0.15 | **P0.21** | P0.15 |
-| I2S MCLK | P1.09 | P1.09 | **–** |
-| PDM CLOCK | P0.21 | **P1.08** | P0.21 |
-| PDM DATA | P1.08 | **P1.03** | P1.08 |
-| IMU (not used by firmware) | P0.26 SDA, P0.27 SCL, P1.05, P1.06 | P0.26 SDA, P0.27 SCL, P0.05 INT, P1.15 RESET | – |
-| Debug | pad 15 SWCLK, pad 16 SWDIO, P1.00 SWO, P0.18 RESET | same | same |
+MK1/MK2 share the PDM clock and data line (one on each edge): MK1 (ambient) is the left channel and MK2 (body) the right.
 
-On every board, MK1/MK2 share the PDM clock and data line (one on each edge). On v3, MK1 (ambient) is the left channel and MK2 (body) the right.
-
-The v1 and v2 overlays also move parts of the nRF52840 DK's default setup off pins the boards use: v2 keeps UART0 to TX/RX only (its RTS/CTS would land on the IMU interrupt and SD clock), and v1 disables I2C0 (its pins are the SD card's MOSI/MISO).
+The v1 and v2 pin maps are in the [v1.1.0 firmware README](https://github.com/Muftee-Mysan/OpenGUT/blob/v1.1.0/Firmware/README.md#5-pin-maps).

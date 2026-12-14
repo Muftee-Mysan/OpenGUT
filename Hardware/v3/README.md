@@ -1,6 +1,6 @@
 # OpenGUT v3 (OpenGUT_BT840F)
 
-**Designed:** June 2026 (JLCPCB order files 5 Jun 2026) · **Tool:** Altium Designer · **Status:** current board, used with firmware v1.0.0+ and the OpenGUT Live app
+**Designed:** June 2026 (JLCPCB order files 5 Jun 2026) · **Tool:** Altium Designer · **Status:** current board, used with firmware v1.0.0+ and the OpenGUT Live app; the only board supported from firmware 1.2.0
 
 The board the current firmware and app are developed on. Same blocks as v2, redrawn in Altium on a 4-layer board, with a new pin map and a JLCPCB assembly BOM.
 
@@ -18,7 +18,7 @@ The board the current firmware and app are developed on. Same blocks as v2, redr
 | Microphones | 2 × **SPH0641LU4H-1** PDM MEMS | MK1 = ambient (left channel), MK2 = body (right channel); shared clock and data |
 | Storage | microSD (Molex 104031-0811), SPI | With card-detect switch |
 | Audio out | **PCM5102A** I2S DAC → 3.5 mm jack (SJ-3524-SMT-BE) | Drives the haptic actuator or headphones |
-| IMU | **BHI360** (I2C) | Fitted, not used by the firmware yet |
+| IMU | **BHI360** (I2C, address 0x28) | Recorded with every WAV from firmware 1.2.0 (`_imu.csv`); calibrate once per board with [`Software/imu_viewer`](../../Software/imu_viewer) |
 | Power | JST-PH 2-pin battery, slide switch, 2 × LT1763 LDOs (3.3 V, 1.8 V) | No DC/DC inductors: the firmware keeps the nRF52840 regulators in LDO mode |
 | User interface | MODE, START/STOP, RESET buttons; 4 LEDs (green, blue, yellow, orange) + red power LED | |
 | Programming | 10-pin 1.27 mm SWD header (Debug In) | |
@@ -47,7 +47,7 @@ Schematic sheets in `Altium/`:
 Upload the three files in `Fabrication/` to JLCPCB (PCB + Assembly). The microphones (MK1, MK2) and the solder jumpers (SB1–SB3) have no JLC part number: source the mics separately or hand-solder them, and close the jumpers as described in the schematic.
 
 ## Firmware
-Use **`OpenGUT-Firmware-vX.Y.Z-board-v3.hex`** from the [releases](https://github.com/Muftee-Mysan/OpenGUT/releases). It is the default build of [`Firmware/`](../../Firmware); its pin map is in [`Firmware/README.md`](../../Firmware/README.md#5-pin-maps).
+Use **`OpenGUT-Firmware-vX.Y.Z-board-v3.hex`** from the [releases](https://github.com/Muftee-Mysan/OpenGUT/releases). It is the default build of [`Firmware/`](../../Firmware); its pin map is in [`Firmware/README.md`](../../Firmware/README.md#5-pin-map-v3).
 
 ## Enclosure
 [`Enclosure/v3`](../../Enclosure/v3): two-part case (top and bottom).

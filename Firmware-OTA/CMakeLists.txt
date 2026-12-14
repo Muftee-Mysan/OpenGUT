@@ -14,8 +14,7 @@ target_sources(app PRIVATE
     src/file_service.c   # list / send SD card recordings to the app
     src/ota.c
     src/device_info.c
-    src/bs_classify.c
-    src/file_service.c
+    src/bs_classify.c    # bowel-sound detection (signal features, no ML)
 )
 
 target_include_directories(app PRIVATE src)

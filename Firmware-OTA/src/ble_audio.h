@@ -62,6 +62,7 @@
 #define STATUS_STREAMING     BIT(1)   /* sending live audio to the app */
 #define STATUS_TRANSFER      BIT(2)   /* sending a file to the app */
 #define STATUS_CLOCK_SET     BIT(3)   /* the app has set the date and time */
+#define STATUS_ANALYSING     BIT(4)   /* live analysis on (see OP_LIVE_ANALYSIS) */
 
 /*
  * Control opcodes. Every command gets a Response with the same opcode.
@@ -69,6 +70,11 @@
  *   REC_STOP      -> [result][u32 bytes][file name]
  *   STREAM_START  -> [result]
  *   STREAM_STOP   -> [result]
+ *   LIVE_ANALYSIS [u8 1 = on, 0 = off] -> [result]: the bowel-sound
+ *                    classifier on the running recording; events on the
+ *                    Events characteristic, times from the recording start.
+ *                    Only while recording (EPERM otherwise); ends with the
+ *                    recording. EBUSY while a file is being analysed.
  *   SET_TIME      [i64 LE unix seconds][i16 LE UTC offset, minutes] -> [result]
  *   LIST_FILES    -> per WAV file: [RESULT_MORE][u32 LE size][path]
  *                    then         [result][u16 LE count]
@@ -87,6 +93,7 @@
 #define OP_REC_STOP          0x02
 #define OP_STREAM_START      0x03
 #define OP_STREAM_STOP       0x04
+#define OP_LIVE_ANALYSIS     0x05
 #define OP_SET_TIME          0x10
 #define OP_LIST_FILES        0x20
 #define OP_READ_FILE         0x21

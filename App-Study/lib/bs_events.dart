@@ -122,7 +122,8 @@ class _BsEventsCardState extends State<BsEventsCard> {
   }
 
   BleAudioManager get _m => widget.manager;
-  bool get _micsOn => _m.isRecording || _m.isStreaming;
+  /// The board's live analysis is running (Recordings tab, while recording).
+  bool get _micsOn => _m.isLiveAnalysing;
 
   /// Session time now, in ms since the mics started (board clock).
   int? get _nowMs {
@@ -156,11 +157,12 @@ class _BsEventsCardState extends State<BsEventsCard> {
       color = context.faintText;
     } else if (!_m.hasBsEvents) {
       headline = 'Not available';
-      detail = 'Update the device firmware (3.1.0 or later) for bowel-sound detection on the board.';
+      detail = 'Update the device firmware (3.3.0 or later) for bowel-sound detection on the board.';
       color = context.faintText;
     } else if (!_micsOn && last == null) {
-      headline = 'Not listening';
-      detail = 'Start a recording or live sound: the board listens while the microphones are on.';
+      headline = 'Live analysis off';
+      detail = 'While recording, turn on Live analysis on the Recordings tab. '
+          'Every recording is also analysed when it stops.';
       color = context.mutedText;
     } else if (!hasKept) {
       headline = _micsOn ? 'Listening…' : 'Stopped';
@@ -374,7 +376,7 @@ class _BsEventsCardState extends State<BsEventsCard> {
         title: Text('About bowel-sound detection', style: TextStyle(color: context.textColor, fontSize: 17)),
         content: SingleChildScrollView(
           child: Text(
-            'While the microphones are on (recording or live sound), the board looks for bowel '
+            'With Live analysis on (Recordings tab, while recording), the board looks for bowel '
             'sounds in the body microphone using signal features only (no neural network), '
             'following Du et al., Sensors 2018:\n\n'
             'SB  single burst: one short pulse (up to 60 ms)\n'
@@ -385,7 +387,7 @@ class _BsEventsCardState extends State<BsEventsCard> {
             'UNC continuous, 60-200 ms: no class in the paper\n\n'
             'Sounds that are loud on the outside (ambient) microphone, clicks such as typing '
             'or tapping, and sounds longer than 6 s (movement) are ignored.\n\n'
-            'Totals count from when the microphones started. "Paper" is the share of each type '
+            'Totals count from when Live analysis was turned on. "Paper" is the share of each type '
             'the paper found in fasting participants.\n\n'
             'This is a research prototype, not a medical device.',
             style: TextStyle(color: context.mutedText, fontSize: 13, height: 1.4),
@@ -499,243 +501,4 @@ class BsFileResult {
 
   /// Per minute of analysed sound (the first second is skipped).
   double? get perMinute => analysedMs > 11000 ? kept * 60000.0 / (analysedMs - 1000) : null;
-}
-
-/// Summary, a timeline of the whole recording with the playback position,
-/// and the list of events. Tap the timeline or an event to play from there.
-class BsFileResultView extends StatefulWidget {
-  final BsFileResult result;
-
-  /// Playback position, or null when this recording isn't loaded.
-  final Duration? position;
-
-  /// Play / seek to a moment of the recording (ms).
-  final void Function(int ms) onSeek;
-
-  const BsFileResultView({super.key, required this.result, required this.position, required this.onSeek});
-
-  @override
-  State<BsFileResultView> createState() => _BsFileResultViewState();
-}
-
-class _BsFileResultViewState extends State<BsFileResultView> {
-  bool _showList = false;
-  bool _showIgnored = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final r = widget.result;
-    final kept = r.keptEvents;
-    final perMin = r.perMinute;
-    final posMs = widget.position?.inMilliseconds;
-
-    // the bowel sound under the playback position (with 0.3 s of slack)
-    BsEvent? now;
-    if (posMs != null) {
-      for (final e in kept) {
-        if (posMs >= e.startMs - 300 && posMs <= e.startMs + e.durationMs + 300) {
-          now = e;
-          break;
-        }
-      }
-    }
-    final shown = _showIgnored ? r.events : kept;
-
-    return Padding(
-      padding: const EdgeInsets.only(top: 6, right: 8, bottom: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            '${r.kept} bowel sound${r.kept == 1 ? '' : 's'}'
-            '${perMin != null ? ' · ${perMin.toStringAsFixed(perMin < 10 ? 1 : 0)} per minute' : ''}',
-            style: TextStyle(color: context.textColor, fontSize: 14, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: [
-              for (var t = 0; t < kBsTypes.length; t++)
-                if (r.keptByType[t] > 0)
-                  _chip(context, t, '${kBsTypes[t]} ${r.keptByType[t]} '
-                      '(${(100 * r.keptByType[t] / r.kept).toStringAsFixed(0)} %)'),
-              if (r.kept == 0) Text('None found.', style: TextStyle(color: context.mutedText, fontSize: 12)),
-            ],
-          ),
-          const SizedBox(height: 10),
-          LayoutBuilder(
-            builder: (context, box) => GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTapDown: (d) {
-                final ms = (d.localPosition.dx / box.maxWidth * r.totalMs).round();
-                widget.onSeek(ms.clamp(0, r.totalMs).toInt());
-              },
-              child: SizedBox(
-                height: 44,
-                width: box.maxWidth,
-                child: CustomPaint(
-                  painter: _FileTimelinePainter(r, posMs, context.borderColor, context.textColor),
-                ),
-              ),
-            ),
-          ),
-          Row(
-            children: [
-              Text('0:00', style: TextStyle(color: context.faintText, fontSize: 10)),
-              const Spacer(),
-              Text(
-                now != null
-                    ? 'Now: ${kBsTypeNames[now.typeCode]} (${now.durationMs} ms)'
-                    : 'Tap the timeline to play from there',
-                style: TextStyle(
-                    color: now != null ? kBsColors[now.type] : context.faintText,
-                    fontSize: 11,
-                    fontWeight: now != null ? FontWeight.w600 : FontWeight.normal),
-              ),
-              const Spacer(),
-              Text(_mmss(r.totalMs), style: TextStyle(color: context.faintText, fontSize: 10)),
-            ],
-          ),
-          if (r.events.isNotEmpty)
-            Row(
-              children: [
-                TextButton.icon(
-                  onPressed: () => setState(() => _showList = !_showList),
-                  icon: Icon(_showList ? Icons.expand_less : Icons.expand_more, size: 18),
-                  label: Text(_showList ? 'Hide events' : 'Show events (${kept.length})'),
-                ),
-                if (_showList && r.events.length > kept.length)
-                  TextButton(
-                    onPressed: () => setState(() => _showIgnored = !_showIgnored),
-                    child: Text(_showIgnored
-                        ? 'Hide ignored'
-                        : 'Show ignored (${r.events.length - kept.length})'),
-                  ),
-              ],
-            ),
-          if (_showList)
-            for (final e in shown.take(300))
-              InkWell(
-                onTap: () => widget.onSeek(e.startMs),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 3),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 44,
-                        child: Text(_mmss(e.startMs),
-                            style: TextStyle(
-                                color: identical(e, now) ? kBsColors[e.type] : context.mutedText,
-                                fontSize: 12,
-                                fontFeatures: const [FontFeature.tabularFigures()])),
-                      ),
-                      Container(
-                        width: 40,
-                        padding: const EdgeInsets.symmetric(vertical: 1),
-                        decoration: BoxDecoration(
-                          color: e.kept ? kBsColors[e.type].withOpacity(0.2) : context.colors.surfaceContainerLowest,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(e.kept ? e.typeCode : '✕',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                                color: e.kept ? kBsColors[e.type] : context.faintText,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700)),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          e.kept
-                              ? [
-                                  '${e.durationMs} ms',
-                                  if (e.pulses > 1) '${e.pulses} pulses',
-                                  if (e.type == 3 && e.f0Hz > 0) 'f0 ${e.f0Hz} Hz',
-                                ].join(' · ')
-                              : 'Ignored: ${e.rejectName} · ${e.durationMs} ms',
-                          style: TextStyle(color: e.kept ? context.textColor : context.faintText, fontSize: 12),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      Icon(Icons.play_arrow, size: 16, color: context.faintText),
-                    ],
-                  ),
-                ),
-              ),
-          if (_showList && shown.length > 300)
-            Text('… and ${shown.length - 300} more', style: TextStyle(color: context.faintText, fontSize: 11)),
-        ],
-      ),
-    );
-  }
-
-  Widget _chip(BuildContext context, int t, String text) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: kBsColors[t].withOpacity(0.18),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Text(text, style: TextStyle(color: kBsColors[t], fontSize: 12, fontWeight: FontWeight.w600)),
-      );
-
-  static String _mmss(int ms) {
-    final s = ms ~/ 1000;
-    final h = s ~/ 3600;
-    final m = (s % 3600) ~/ 60;
-    final ss = (s % 60).toString().padLeft(2, '0');
-    return h > 0 ? '$h:${m.toString().padLeft(2, '0')}:$ss' : '$m:$ss';
-  }
-}
-
-/// The whole recording: kept events in their type's colour (height grows
-/// with the level), ignored ones as low grey marks, and the playback
-/// position as a line.
-class _FileTimelinePainter extends CustomPainter {
-  final BsFileResult r;
-  final int? posMs;
-  final Color grid;
-  final Color cursor;
-
-  _FileTimelinePainter(this.r, this.posMs, this.grid, this.cursor);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final total = r.totalMs <= 0 ? 1 : r.totalMs;
-    final base = size.height - 2;
-    canvas.drawLine(Offset(0, base), Offset(size.width, base), Paint()..color = grid);
-
-    // loudest kept event sets the full height
-    var maxDb = -200, minDb = 0;
-    for (final e in r.events) {
-      if (!e.kept) continue;
-      if (e.peakDb > maxDb) maxDb = e.peakDb;
-      if (e.peakDb < minDb) minDb = e.peakDb;
-    }
-    final span = (maxDb - minDb).clamp(1, 200).toInt();
-
-    for (final e in r.events) {
-      final x = size.width * e.startMs / total;
-      final w = (size.width * e.durationMs / total).clamp(1.5, size.width).toDouble();
-      final double h;
-      if (e.kept) {
-        h = (base - 4) * (0.35 + 0.65 * ((e.peakDb - minDb) / span).clamp(0.0, 1.0));
-      } else {
-        h = (base - 4) * 0.18;
-      }
-      canvas.drawRect(Rect.fromLTWH(x, base - h, w, h),
-          Paint()..color = e.kept ? kBsColors[e.type] : grid);
-    }
-
-    if (posMs != null) {
-      final x = size.width * posMs!.clamp(0, total).toInt() / total;
-      canvas.drawLine(Offset(x, 0), Offset(x, size.height),
-          Paint()
-            ..color = cursor
-            ..strokeWidth = 2);
-    }
-  }
-
-  @override
-  bool shouldRepaint(_FileTimelinePainter old) => old.posMs != posMs || !identical(old.r, r);
 }

@@ -27,12 +27,14 @@ const int kFlagRecording = 0x01;
 const int kFlagStreaming = 0x02;
 const int kFlagTransfer = 0x04;
 const int kFlagClockSet = 0x08;
+const int kFlagAnalysing = 0x10;
 
 /// Control opcodes; each gets a Response with the same opcode.
 const int kOpRecStart = 0x01;
 const int kOpRecStop = 0x02;
 const int kOpStreamStart = 0x03;
 const int kOpStreamStop = 0x04;
+const int kOpLiveAnalysis = 0x05;
 const int kOpSetTime = 0x10;
 const int kOpListFiles = 0x20;
 const int kOpReadFile = 0x21;
@@ -241,6 +243,14 @@ class BleAudioManager {
   bool get isStreaming => (_flags & kFlagStreaming) != 0;
   bool get isLive => isStreaming;
 
+  /// Live analysis is on: the board classifies the running recording
+  /// (firmware 3.3.0+; events on [bsEventStream]).
+  bool get isLiveAnalysing => (_flags & kFlagAnalysing) != 0;
+
+  /// Turns live analysis on / off. Only while recording; it also ends with
+  /// the recording.
+  Future<void> setLiveAnalysis(bool on) => _command(kOpLiveAnalysis, [on ? 1 : 0]);
+
   /// The device is sending a file to the app.
   bool get isTransferring => (_flags & kFlagTransfer) != 0;
 
@@ -309,6 +319,9 @@ class BleAudioManager {
     return _command(kOpSetTime, args.buffer.asUint8List());
   }
 
+  /// The last list of recordings read from the SD card (null: not read yet).
+  List<SdRecording>? sdFiles;
+
   /// The WAV files on the SD card, newest first.
   Future<List<SdRecording>> listRecordings() async {
     if (_listJob != null) return _listJob!.done.future;
@@ -316,8 +329,12 @@ class BleAudioManager {
     _listJob = job;
     try {
       await _write([kOpListFiles]);
-      final list = await job.done.future.timeout(const Duration(seconds: 20));
+      final all = await job.done.future.timeout(const Duration(seconds: 20));
+      // the same file can be listed twice if two reads overlap
+      final seen = <String>{};
+      final list = all.where((f) => seen.add(f.path)).toList();
       list.sort((a, b) => b.fileName.compareTo(a.fileName));
+      sdFiles = list;
       return list;
     } finally {
       _listJob = null;
@@ -796,6 +813,11 @@ class BleAudioManager {
 
   void _setFlags(int flags, int result, int? recSeconds) {
     final wasStreaming = isStreaming;
+    if ((flags & kFlagAnalysing) != 0 && !isLiveAnalysing) {
+      // live analysis just started: a new set of results
+      bsEvents.clear();
+      bsLatest = null;
+    }
     _flags = flags;
     _lastResult = result;
     final now = DateTime.now();
@@ -995,6 +1017,7 @@ class BleAudioManager {
     boardName = null;
     hasBsEvents = false;
     hasModelDetection = false;
+    sdFiles = null;
     for (final b in channelBuffers) {
       b.clear();
     }

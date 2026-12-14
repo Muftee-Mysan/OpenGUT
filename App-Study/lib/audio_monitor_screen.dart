@@ -19,6 +19,7 @@ import 'tabs/device_tab.dart';
 import 'tabs/live_sound_tab.dart';
 import 'tabs/sd_recordings_tab.dart';
 import 'theme.dart';
+import 'tabs/analysis_tab.dart';
 
 /// App shell: owns the Bluetooth connection and shows four tabs.
 ///
@@ -53,13 +54,17 @@ class _AudioMonitorScreenState extends State<AudioMonitorScreen> {
   static const int _tabActivity = 1;
   static const int _tabLive = 2;
   static const int _tabRecordings = 3;
-  static const int _tabStudy = 4;
-  static const List<String> _titles = ['Device', 'Gut activity', 'Live sound', 'Recordings', 'Study'];
+  static const int _tabAnalysis = 4;
+  static const int _tabStudy = 5;
+  static const List<String> _titles = ['Device', 'Gut activity', 'Live sound', 'Recordings', 'Analysis', 'Study'];
 
   final BleAudioManager _manager = BleAudioManager();
   late final SessionTracker _tracker = SessionTracker(_manager, widget.membership);
   bool _formOpen = false;
   int _tab = _tabDevice;
+
+  SdRecording? _analysisFile;
+  int _analysisRequest = 0;
 
   bool _isScanning = false;
   bool _isConnecting = false;
@@ -358,6 +363,19 @@ class _AudioMonitorScreenState extends State<AudioMonitorScreen> {
               manager: _manager,
               connected: _isConnected,
               active: _tab == _tabRecordings,
+              tracker: _tracker,
+              onOpen: (rec) => setState(() {      // optional now, can stay or go
+                _analysisFile = rec;
+                _analysisRequest++;
+                _tab = _tabAnalysis;
+              }),
+            ),
+            AnalysisTab(
+              manager: _manager,
+              connected: _isConnected,
+              active: _tab == _tabAnalysis,
+              requested: _analysisFile,
+              requestId: _analysisRequest,
             ),
             StudyTab(membership: widget.membership),
           ],
@@ -384,6 +402,7 @@ class _AudioMonitorScreenState extends State<AudioMonitorScreen> {
           ),
           NavigationDestination(icon: Icon(Icons.show_chart), label: 'Live sound'),
           NavigationDestination(icon: Icon(Icons.folder_open), label: 'Recordings'),
+          NavigationDestination(icon: Icon(Icons.insights), label: 'Analysis'),
           NavigationDestination(
             icon: Icon(widget.membership.isManager
                 ? Icons.admin_panel_settings_outlined

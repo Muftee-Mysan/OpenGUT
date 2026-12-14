@@ -232,6 +232,13 @@ class StudyService {
     _fireAndForget(_sessions(orgId).doc(sessionId).update(data));
   }
 
+  /// Adds a change or comment made during the recording (see ContextChange).
+  void addSessionChange(String orgId, String sessionId, ContextChange change) {
+    updateSession(orgId, sessionId, {
+      'changes': FieldValue.arrayUnion([change.toJson()]),
+    });
+  }
+
   void endSession(
     String orgId,
     String sessionId, {

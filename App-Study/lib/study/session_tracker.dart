@@ -8,7 +8,10 @@ import 'study_service.dart';
 ///
 ///   device starts recording  -> a session is created (start time, who,
 ///                               device, the selected position/meal/mood)
-///   participant edits        -> the running session is updated
+///   participant edits        -> right after the start: the starting details
+///                               are corrected; later: a timed change is
+///                               added (the starting details stay)
+///   comment                  -> a timed comment is added
 ///   phone starts saving      -> the phone's WAV file name is added
 ///   device stops recording   -> end time, duration, detection summary
 ///
@@ -27,6 +30,14 @@ class SessionTracker extends ChangeNotifier {
   String? _activeOrgId;
   DateTime? _startedAt;
 
+  /// Details at the start of the running recording, and what changed since.
+  SessionContext? _startContext;
+  final List<ContextChange> _changes = [];
+
+  /// Edits this soon after the start correct the starting details (the app
+  /// asks for them as a recording starts) instead of logging a change.
+  static const _startWindow = Duration(minutes: 2);
+
   Membership get membership => _membership;
   SessionContext get context => _context;
 
@@ -36,6 +47,10 @@ class SessionTracker extends ChangeNotifier {
 
   bool get active => _activeId != null;
   DateTime? get startedAt => _startedAt;
+  SessionContext? get startContext => _startContext;
+  List<ContextChange> get changes => List.unmodifiable(_changes);
+
+  int get _offsetSec => _startedAt == null ? 0 : DateTime.now().difference(_startedAt!).inSeconds;
 
   set membership(Membership m) {
     _membership = m;
@@ -53,12 +68,43 @@ class SessionTracker extends ChangeNotifier {
 
   /// New selections from the form.
   void updateContext(SessionContext ctx) {
+    final previous = _context;
     _context = ctx.copy();
     _confirmed = true;
     if (_activeId != null) {
-      StudyService.instance.updateSession(_activeOrgId!, _activeId!, _context.toJson());
+      final correcting =
+          _changes.isEmpty && DateTime.now().difference(_startedAt!) < _startWindow;
+      if (correcting) {
+        _startContext = _context.copy();
+        StudyService.instance.updateSession(_activeOrgId!, _activeId!, _context.toJson());
+      } else {
+        // a new note typed in the form is logged with the change
+        final note = _context.notes.trim();
+        _addChange(ContextChange(
+          offsetSec: _offsetSec,
+          at: DateTime.now(),
+          details: true,
+          posture: _context.posture,
+          meal: _context.meal,
+          moods: _context.moods.toList(),
+          comment: note != previous.notes.trim() ? note : '',
+        ));
+      }
     }
     notifyListeners();
+  }
+
+  /// Comment during the running recording, e.g. "cramps", "ate a biscuit".
+  void addComment(String text) {
+    final t = text.trim();
+    if (_activeId == null || t.isEmpty) return;
+    _addChange(ContextChange(offsetSec: _offsetSec, at: DateTime.now(), details: false, comment: t));
+    notifyListeners();
+  }
+
+  void _addChange(ContextChange c) {
+    _changes.add(c);
+    StudyService.instance.addSessionChange(_activeOrgId!, _activeId!, c);
   }
 
   /// The recording's file: on the device's SD card (e.g. REC/20261212_014233.WAV),
@@ -71,6 +117,8 @@ class SessionTracker extends ChangeNotifier {
   void _start() {
     if (_activeId != null) return;
     _startedAt = DateTime.now();
+    _startContext = _context.copy();
+    _changes.clear();
     _activeOrgId = _membership.org.id;
     _activeId = StudyService.instance.startSession(
       _membership,
@@ -102,6 +150,8 @@ class SessionTracker extends ChangeNotifier {
     _activeId = null;
     _activeOrgId = null;
     _startedAt = null;
+    _startContext = null;
+    _changes.clear();
     _confirmed = false; // ask again before the next recording
     notifyListeners();
   }

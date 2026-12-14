@@ -129,6 +129,11 @@ class SessionTile extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(color: context.mutedText, fontSize: 12)),
+                  if (s.changes.isNotEmpty)
+                    Text(
+                      '${s.changes.length} update${s.changes.length == 1 ? '' : 's'} during the recording',
+                      style: TextStyle(color: context.faintText, fontSize: 12),
+                    ),
                   if (s.events != null)
                     Text(
                       '${s.events} bowel-sound events'
@@ -189,6 +194,19 @@ Future<void> showSessionDetails(
           row('Meal', s.meal ?? '—'),
           row('Feelings', s.moods.isEmpty ? '—' : s.moods.join(', ')),
           if (s.notes.isNotEmpty) row('Notes', s.notes),
+          ...() {
+            final what = describeChanges(s.posture, s.meal, s.moods, s.changes);
+            return [
+              for (var i = 0; i < s.changes.length; i++)
+                row(
+                  'At ${fmtOffset(s.changes[i].offsetSec)}',
+                  [
+                    if (what[i].isNotEmpty) what[i],
+                    if (s.changes[i].comment.isNotEmpty) '"${s.changes[i].comment}"',
+                  ].join('\n'),
+                ),
+            ];
+          }(),
           Divider(color: context.borderColor, height: 24),
           row('Bowel sounds', s.events == null ? '—' : '${s.events} events'),
           row('Rate', s.eventsPerMin == null ? '—' : '${s.eventsPerMin!.toStringAsFixed(2)} per min'),

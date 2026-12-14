@@ -184,6 +184,96 @@ class SessionContext {
       };
 }
 
+/// A change during a recording: new position / meal / feelings, or a
+/// comment, at [offsetSec] seconds into the recording. Stored in the
+/// session's "changes" list; the session's own fields keep the details
+/// from the start.
+class ContextChange {
+  final int offsetSec;
+  final DateTime? at;
+  final bool details; // true: new selections; false: a comment only
+  final String? posture;
+  final String? meal;
+  final List<String> moods;
+  final String comment;
+
+  const ContextChange({
+    required this.offsetSec,
+    this.at,
+    required this.details,
+    this.posture,
+    this.meal,
+    this.moods = const [],
+    this.comment = '',
+  });
+
+  factory ContextChange.fromMap(Map m) => ContextChange(
+        offsetSec: (m['offsetSec'] as num?)?.toInt() ?? 0,
+        at: _date(m['at']),
+        details: m['kind'] == 'details',
+        posture: m['posture'] as String?,
+        meal: m['meal'] as String?,
+        moods: m['moods'] is List ? (m['moods'] as List).map((e) => '$e').toList() : const [],
+        comment: (m['comment'] ?? '') as String,
+      );
+
+  Map<String, Object?> toJson() => {
+        'offsetSec': offsetSec,
+        'at': at == null ? null : Timestamp.fromDate(at!),
+        'kind': details ? 'details' : 'comment',
+        if (details) 'posture': posture,
+        if (details) 'meal': meal,
+        if (details) 'moods': moods,
+        'comment': comment,
+      };
+
+  /// "Lying down · After lunch · Tired" (details only).
+  String get summary => [
+        if (posture != null) posture!,
+        if (meal != null) meal!,
+        if (moods.isNotEmpty) moods.join(', '),
+      ].join('  ·  ');
+}
+
+/// What each change in [changes] changed, compared with the details just
+/// before it (starting from [posture] / [meal] / [moods]), e.g.
+///   "Feelings + Thirsty", "Position: Sitting → Lying down", "Meal cleared".
+/// A comment-only change gives "" (its comment is shown on its own).
+List<String> describeChanges(String? posture, String? meal, List<String> moods, List<ContextChange> changes) {
+  var p = posture, m = meal;
+  var f = {...moods};
+  final out = <String>[];
+  for (final c in changes) {
+    if (!c.details) {
+      out.add('');
+      continue;
+    }
+    final parts = <String>[];
+    if (c.posture != p) {
+      parts.add(c.posture == null ? 'Position cleared' : (p == null ? 'Position: ${c.posture}' : 'Position: $p → ${c.posture}'));
+    }
+    if (c.meal != m) {
+      parts.add(c.meal == null ? 'Meal cleared' : (m == null ? 'Meal: ${c.meal}' : 'Meal: $m → ${c.meal}'));
+    }
+    final now = {...c.moods};
+    final added = now.difference(f), removed = f.difference(now);
+    if (added.isNotEmpty) parts.add('Feelings + ${added.join(', ')}');
+    if (removed.isNotEmpty) parts.add('Feelings − ${removed.join(', ')}');
+    out.add(parts.isEmpty ? 'No change' : parts.join('  ·  '));
+    p = c.posture;
+    m = c.meal;
+    f = now;
+  }
+  return out;
+}
+
+/// "12:05" or "1:02:05": time into a recording.
+String fmtOffset(int sec) {
+  final h = sec ~/ 3600, m = (sec % 3600) ~/ 60, s = sec % 60;
+  String two(int v) => v.toString().padLeft(2, '0');
+  return h > 0 ? '$h:${two(m)}:${two(s)}' : '$m:${two(s)}';
+}
+
 /// One recording, as logged in Firestore.
 class SessionLog {
   final String id;
@@ -204,6 +294,9 @@ class SessionLog {
   final int? audioLostMs;
   final String? endReason;
 
+  /// Changes and comments made during the recording, in order.
+  final List<ContextChange> changes;
+
   SessionLog({
     required this.id,
     required this.userId,
@@ -222,6 +315,7 @@ class SessionLog {
     this.analysedSec,
     this.audioLostMs,
     this.endReason,
+    this.changes = const [],
   });
 
   bool get finished => endedAt != null;
@@ -251,6 +345,10 @@ class SessionLog {
       analysedSec: (det['analysedSec'] as num?)?.toInt(),
       audioLostMs: (m['audioLostMs'] as num?)?.toInt(),
       endReason: m['endReason'] as String?,
+      changes: m['changes'] is List
+          ? ((m['changes'] as List).whereType<Map>().map(ContextChange.fromMap).toList()
+            ..sort((a, b) => a.offsetSec.compareTo(b.offsetSec)))
+          : const [],
     );
   }
 }

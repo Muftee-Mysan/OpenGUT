@@ -165,6 +165,31 @@ class _SessionsPageState extends State<_SessionsPage> with AutomaticKeepAliveCli
     }).toList();
   }
 
+  /// 0 / 1: sessions CSV without / with names; 2 / 3: timeline CSV (one
+  /// row per update during the recordings) without / with names.
+  Future<void> _exportChoice(List<SessionLog> list, int choice) async {
+    if (choice < 2) return _export(list, withNames: choice == 1);
+    if (list.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('No sessions to export.')));
+      return;
+    }
+    try {
+      final message = await shareTimelineCsv(
+        list,
+        orgName: widget.membership.org.name,
+        participantIdOf: widget.participantIdOf,
+        nameOf: choice == 3 ? (s) => widget.nameOf(s.userId) : null,
+      );
+      if (message != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Could not export: $e')));
+      }
+    }
+  }
+
   Future<void> _export(List<SessionLog> list, {required bool withNames}) async {
     if (list.isEmpty) {
       ScaffoldMessenger.of(context)
@@ -227,13 +252,16 @@ class _SessionsPageState extends State<_SessionsPage> with AutomaticKeepAliveCli
                 onChanged: (v) => setState(() => _uid = v),
               ),
             ),
-            PopupMenuButton<bool>(
+            PopupMenuButton<int>(
               icon: Icon(Icons.download, color: context.mutedText),
               tooltip: 'Export CSV',
-              onSelected: (withNames) => _export(list, withNames: withNames),
+              onSelected: (choice) => _exportChoice(list, choice),
               itemBuilder: (_) => [
-                PopupMenuItem(value: false, child: Text('Export CSV (participant IDs only)')),
-                PopupMenuItem(value: true, child: Text('Export CSV with names')),
+                PopupMenuItem(value: 0, child: Text('Sessions CSV (participant IDs only)')),
+                PopupMenuItem(value: 1, child: Text('Sessions CSV with names')),
+                PopupMenuDivider(),
+                PopupMenuItem(value: 2, child: Text('Timeline CSV: updates during recordings')),
+                PopupMenuItem(value: 3, child: Text('Timeline CSV with names')),
               ],
             ),
           ],

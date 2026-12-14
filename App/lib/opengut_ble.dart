@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
 import 'imu.dart';
+import 'smp.dart';
 
 /// OpenGUT Bluetooth protocol (see Firmware/README.md, "Bluetooth Live Stream").
 class OpenGutUuids {
@@ -14,6 +15,11 @@ class OpenGutUuids {
   static final status = Guid('4f470004-7e2b-4c5e-9b3a-2d6f70656e47');
   static final response = Guid('4f470005-7e2b-4c5e-9b3a-2d6f70656e47');
   static final audioIn = Guid('4f470006-7e2b-4c5e-9b3a-2d6f70656e47');
+
+  // Standard Device Information service (firmware 2.0.0+).
+  static final deviceInfo = Guid('180a');
+  static final firmwareRevision = Guid('2a26');
+  static final modelNumber = Guid('2a24');
 }
 
 /// Phone -> actuator stream format (Firmware/src/phone_stream.h).
@@ -40,6 +46,9 @@ class _Op {
   static const stopMode = 0x12;
   static const listFiles = 0x20;
   static const selectFile = 0x21;
+  static const readFile = 0x22; // [u32 offset][name] -> data replies, then [u32 size][u32 sent]
+  static const cancelFile = 0x23;
+  static const fileSize = 0x24; // [name] -> [u32 size]
   static const phoneStart = 0x30;
   static const phoneCredits = 0x31;
   static const phoneEnd = 0x32;
@@ -69,6 +78,8 @@ class OpenGutException implements Exception {
   String toString() => switch (code) {
         -16 => 'The board is busy: stop the running mode first.',
         -2 => 'File not found on the SD card.',
+        -4 => 'Cancelled.',
+        -5 => 'SD card read error: the file is damaged on the card from this point.',
         -22 => 'Invalid request.',
         -13 => 'Turn on the stream notifications first.',
         -134 => 'Only .wav files can be played.',
@@ -87,6 +98,7 @@ class OpenGutStatus {
   final bool phoneStream;
   final bool imuPresent; // v3: the board has an IMU and config.json leaves it on
   final bool imuLogging; // v3: the current recording has an _imu.csv
+  final bool updating; // 2.0.0+: a firmware upload is running
   final int selectedMode;
   final int channels;
   final int streamRate;
@@ -107,6 +119,7 @@ class OpenGutStatus {
     this.phoneStream = false,
     this.imuPresent = false,
     this.imuLogging = false,
+    this.updating = false,
     required this.selectedMode,
     required this.channels,
     required this.streamRate,
@@ -151,6 +164,7 @@ class OpenGutStatus {
       phoneStream: flags & 0x10 != 0,
       imuPresent: flags & 0x20 != 0,
       imuLogging: flags & 0x40 != 0,
+      updating: flags & 0x80 != 0,
       selectedMode: data.getUint8(2),
       channels: data.getUint8(3),
       streamRate: data.getUint16(4, Endian.little),
@@ -253,15 +267,27 @@ class OpenGutConnection {
   late BluetoothCharacteristic _response;
   late BluetoothCharacteristic _audioIn;
   BluetoothCharacteristic? _imuControl; // null: firmware without the IMU service
+  List<BluetoothService> _services = const [];
+  SmpClient? _smp;
   final _responses = StreamController<OpenGutResponse>.broadcast();
   int _nextRequestId = 1;
   int mtu = 23;
+
+  /// From the Device Information service; null on firmware before 2.0.0.
+  String? firmwareVersion;
+  String? boardModel;
 
   OpenGutConnection(this.device,
       {required this.onAudio, required this.onStatus, this.onImuPacket, this.onImuStatus});
 
   /// The firmware serves the IMU service (v3 and later; the IMU itself may still be off).
   bool get hasImu => _imuControl != null;
+
+  /// The firmware can be updated over Bluetooth (2.0.0 and later).
+  bool get hasSmp => _services.any((s) => s.uuid == smpServiceUuid);
+
+  /// SMP client for firmware updates, opened on first use.
+  Future<SmpClient> openSmp() async => _smp ??= await SmpClient.open(_services, mtu);
 
   Future<void> connect() async {
     // FlutterBluePlus is free for personal, nonprofit and educational use (FYP).
@@ -285,6 +311,7 @@ class OpenGutConnection {
     } catch (_) {}
 
     final services = await device.discoverServices();
+    _services = services;
     final service = services.firstWhere(
       (s) => s.uuid == OpenGutUuids.service,
       orElse: () => throw StateError('This device has no OpenGUT service'),
@@ -319,6 +346,7 @@ class OpenGutConnection {
     if (status != null) onStatus(status);
 
     await _connectImu(services);
+    await _readDeviceInfo(services);
 
     // The board has no clock: give it the phone's, so recordings get date/time names.
     try {
@@ -355,6 +383,23 @@ class OpenGutConnection {
     } catch (_) {
       // The audio side works without the IMU: leave the IMU tab out.
     }
+  }
+
+  Future<void> _readDeviceInfo(List<BluetoothService> services) async {
+    final service = services.where((s) => s.uuid == OpenGutUuids.deviceInfo).firstOrNull;
+    if (service == null) return; // firmware before 2.0.0
+    Future<String?> read(Guid uuid) async {
+      final c = service.characteristics.where((c) => c.uuid == uuid).firstOrNull;
+      if (c == null) return null;
+      try {
+        return utf8.decode(await c.read(), allowMalformed: true);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    firmwareVersion = await read(OpenGutUuids.firmwareRevision);
+    boardModel = await read(OpenGutUuids.modelNumber);
   }
 
   Future<void> _imuWrite(List<int> value) async {
@@ -443,6 +488,80 @@ class OpenGutConnection {
     return files;
   }
 
+  /// Size of a file on the card, or null if it isn't there.
+  Future<int?> fileSize(String name) async {
+    try {
+      final replies = await _command(_Op.fileSize, utf8.encode(name));
+      final payload = replies.last.payload;
+      if (payload.length < 4) throw StateError('Unexpected file size reply');
+      return ByteData.sublistView(payload).getUint32(0, Endian.little);
+    } on OpenGutException catch (e) {
+      if (e.code == -2) return null;
+      rethrow;
+    }
+  }
+
+  /// Downloads [name] from byte [offset]; [onData] gets each piece in order.
+  /// Ends when the whole file has arrived. Throws [OpenGutException] when the
+  /// board stops it (-16: a mode started, -4: cancelled, -5: card error).
+  Future<void> readFile(String name, int offset, void Function(Uint8List data) onData) async {
+    final requestId = _nextRequestId;
+    _nextRequestId = _nextRequestId % 255 + 1;
+    var expected = offset;
+    final done = Completer<void>();
+    Timer? watchdog;
+
+    void fail(Object error) {
+      if (!done.isCompleted) done.completeError(error);
+    }
+
+    void kick() {
+      watchdog?.cancel();
+      watchdog = Timer(const Duration(seconds: 8),
+          () => fail(TimeoutException('The board stopped sending the file.')));
+    }
+
+    final sub = _responses.stream
+        .where((r) => r.opcode == _Op.readFile && r.requestId == requestId)
+        .listen((r) {
+      kick();
+      if (r.result == OpenGutResponse.resultEntry) {
+        if (r.payload.length < 4) return;
+        final at = ByteData.sublistView(r.payload).getUint32(0, Endian.little);
+        if (at != expected) {
+          fail(StateError('Lost part of the file at byte $expected.'));
+          return;
+        }
+        final data = Uint8List.sublistView(r.payload, 4);
+        expected += data.length;
+        onData(data);
+      } else if (r.result < 0) {
+        fail(OpenGutException(r.result));
+      } else {
+        final size = r.payload.length >= 4
+            ? ByteData.sublistView(r.payload).getUint32(0, Endian.little)
+            : expected;
+        if (expected != size) {
+          fail(StateError('The file ended early ($expected of $size bytes).'));
+        } else if (!done.isCompleted) {
+          done.complete();
+        }
+      }
+    });
+
+    try {
+      final args = ByteData(4)..setUint32(0, offset, Endian.little);
+      kick();
+      await _control.write([_Op.readFile, requestId, ...args.buffer.asUint8List(), ...utf8.encode(name)]);
+      await done.future;
+    } finally {
+      watchdog?.cancel();
+      await sub.cancel();
+    }
+  }
+
+  Future<void> cancelFile() => _command(_Op.cancelFile);
+
   /// Credits pushed by the board while it plays phone audio.
   Stream<PhoneCredits> get phoneCredits => _responses.stream
       .where((r) => r.opcode == _Op.phoneCredits && r.payload.length >= 4)
@@ -466,6 +585,9 @@ class OpenGutConnection {
   Future<void> endPhoneStream() => _command(_Op.phoneEnd);
 
   Future<void> disconnect() async {
+    final smp = _smp;
+    _smp = null;
+    await smp?.close();
     await device.disconnect();
     await _responses.close();
   }

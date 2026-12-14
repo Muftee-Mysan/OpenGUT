@@ -8,6 +8,8 @@ Connects to an OpenGUT PCB over Bluetooth LE to:
 - **Stream audio from the phone to the actuator:** pick an MP3, AAC/M4A, WAV, FLAC or OGG file on the phone; it is decoded, resampled to 8 kHz stereo and streamed to the DAC
 - **Name recordings with the date and time:** the app gives the board the phone's clock on every connect
 - **Watch the IMU** (v3 board, firmware 1.2.0+): acceleration and rotation rate live, the IMU's state and calibration, and whether the current recording is logging the IMU
+- **Download recordings** (firmware 2.0.0+): copy recordings and their `_imu.csv` from the board's SD card to the phone, without taking the card out
+- **Update the board's firmware** (firmware 2.0.0+): install the latest release from GitHub, or a signed file on the phone, over Bluetooth
 
 Android 8.0 or newer with Bluetooth LE. Tested on a Samsung Galaxy S24+ (Android 16).
 
@@ -35,6 +37,16 @@ Android 8.0 or newer with Bluetooth LE. Tested on a Samsung Galaxy S24+ (Android
    - **Start IMU view** plots the last 10 s of acceleration (g) and rotation rate (°/s), x red, y green, z blue, on fixed scales (🔍− / 🔍+ per plot). It uses the board's `config.json` settings and also works during a recording.
    - The 🌐 button switches acceleration to *gravity removed*. **Zero** subtracts the last second's average, so small movements fit a small scale; **Unzero** undoes it. Both only change the plot.
    - While recording, the Live tab's mode card shows *IMU: logging to _imu.csv* (or a red warning if the IMU is not logging).
+
+6. **Files** tab (firmware 2.0.0+): the recordings on the card, ✓ for those already on the phone.
+   - **Download new** copies every recording that is not on the phone yet, each with its `_imu.csv`; ⬇ on a row copies one. They go to **`Download/OpenGUT`** on the phone, where file managers, Drive or a PC over USB can see them.
+   - About 60 kB/s: a recording takes roughly as long to download as it took to record. The live view stops during a download (it shares the radio).
+   - The board must be idle. Starting a recording (Button 2 or the app) stops the download; tap **Download new** later and it resumes where it stopped.
+7. **Firmware** (⤓ button in the top bar):
+   - Shows the board's firmware version and the latest release on GitHub. **Install** downloads it, checks it, and sends it to the board (about a minute). The board then restarts and swaps the firmware (about 30 s, LEDs off: keep it powered), and the app reconnects and checks that the new version runs.
+   - **Choose file** installs a signed `…-update.bin` or `zephyr.signed.bin` from the phone, for example a test build.
+   - If the new firmware does not start, the board goes back to the previous one by itself and the app says so. Recordings, settings and the IMU calibration are kept.
+   - A board with firmware older than 2.0.0 has no bootloader for this: flash 2.0.0 once with the DK ([Firmware README](../Firmware/README.md)).
 
 The live view is for watching only; full-quality audio is always recorded on the SD card.
 
@@ -95,7 +107,10 @@ That file and the keystore are **never committed** (see `android/.gitignore`). W
 | `lib/phone_stream.dart`, `lib/adpcm.dart` | Phone audio: decode, IMA ADPCM, credit-based sending |
 | `lib/imu.dart` | IMU service: UUIDs, data packets, status, rolling buffers on the BHI360 clock |
 | `lib/imu_tab.dart` | IMU tab: status card and live plots |
+| `lib/files_tab.dart` | Files tab: SD downloads with resume |
+| `lib/smp.dart` | mcumgr SMP client and CBOR (from Lithira Budvin's App-Study) |
+| `lib/firmware.dart`, `lib/firmware_page.dart` | Firmware versions, GitHub release check, the update flow and its screen |
 | `android/.../AudioDecoder.kt` | Native MP3/AAC/WAV/FLAC/OGG decoding (MediaCodec) and resampling to 8 kHz |
 
 ### Third-party licences
-Bluetooth uses [`flutter_blue_plus`](https://pub.dev/packages/flutter_blue_plus), which is free for personal, nonprofit and educational use (the app declares `License.nonprofit`). **Commercial use of OpenGUT Live needs a commercial `flutter_blue_plus` licence.** The library may send a small anonymous licence ping (package name, version, date) at build time. Other packages: `permission_handler` (MIT), `file_picker` (MIT).
+Bluetooth uses [`flutter_blue_plus`](https://pub.dev/packages/flutter_blue_plus), which is free for personal, nonprofit and educational use (the app declares `License.nonprofit`). **Commercial use of OpenGUT Live needs a commercial `flutter_blue_plus` licence.** The library may send a small anonymous licence ping (package name, version, date) at build time. Other packages: `permission_handler` (MIT), `file_picker` (MIT), `crypto` (BSD-3). The firmware page asks `api.github.com` for the latest release (no account, nothing about the user or the board is sent).

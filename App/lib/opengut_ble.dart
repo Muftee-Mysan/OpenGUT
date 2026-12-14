@@ -4,6 +4,8 @@ import 'dart:typed_data';
 
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
+import 'imu.dart';
+
 /// OpenGUT Bluetooth protocol (see Firmware/README.md, "Bluetooth Live Stream").
 class OpenGutUuids {
   static final service = Guid('4f470001-7e2b-4c5e-9b3a-2d6f70656e47');
@@ -75,7 +77,7 @@ class OpenGutException implements Exception {
       };
 }
 
-/// Decoded Status characteristic (16 bytes in protocol v1, more in v2).
+/// Decoded Status characteristic (16 bytes in protocol v1, more in v2; v3 adds the IMU flags).
 class OpenGutStatus {
   final int version;
   final bool streaming;
@@ -83,6 +85,8 @@ class OpenGutStatus {
   final bool loopback;
   final bool modeRunning;
   final bool phoneStream;
+  final bool imuPresent; // v3: the board has an IMU and config.json leaves it on
+  final bool imuLogging; // v3: the current recording has an _imu.csv
   final int selectedMode;
   final int channels;
   final int streamRate;
@@ -101,6 +105,8 @@ class OpenGutStatus {
     required this.loopback,
     required this.modeRunning,
     this.phoneStream = false,
+    this.imuPresent = false,
+    this.imuLogging = false,
     required this.selectedMode,
     required this.channels,
     required this.streamRate,
@@ -143,6 +149,8 @@ class OpenGutStatus {
       loopback: flags & 0x04 != 0,
       modeRunning: flags & 0x08 != 0,
       phoneStream: flags & 0x10 != 0,
+      imuPresent: flags & 0x20 != 0,
+      imuLogging: flags & 0x40 != 0,
       selectedMode: data.getUint8(2),
       channels: data.getUint8(3),
       streamRate: data.getUint16(4, Endian.little),
@@ -236,17 +244,24 @@ class OpenGutConnection {
   final BluetoothDevice device;
   final void Function(AudioPacket packet) onAudio;
   final void Function(OpenGutStatus status) onStatus;
+  final void Function(ImuPacket packet)? onImuPacket;
+  final void Function(ImuStatus status)? onImuStatus;
 
   late BluetoothCharacteristic _audio;
   late BluetoothCharacteristic _control;
   late BluetoothCharacteristic _status;
   late BluetoothCharacteristic _response;
   late BluetoothCharacteristic _audioIn;
+  BluetoothCharacteristic? _imuControl; // null: firmware without the IMU service
   final _responses = StreamController<OpenGutResponse>.broadcast();
   int _nextRequestId = 1;
   int mtu = 23;
 
-  OpenGutConnection(this.device, {required this.onAudio, required this.onStatus});
+  OpenGutConnection(this.device,
+      {required this.onAudio, required this.onStatus, this.onImuPacket, this.onImuStatus});
+
+  /// The firmware serves the IMU service (v3 and later; the IMU itself may still be off).
+  bool get hasImu => _imuControl != null;
 
   Future<void> connect() async {
     // FlutterBluePlus is free for personal, nonprofit and educational use (FYP).
@@ -303,6 +318,8 @@ class OpenGutConnection {
     final status = OpenGutStatus.parse(await _status.read());
     if (status != null) onStatus(status);
 
+    await _connectImu(services);
+
     // The board has no clock: give it the phone's, so recordings get date/time names.
     try {
       await setClock(DateTime.now());
@@ -310,6 +327,54 @@ class OpenGutConnection {
       // Older firmware without SET_TIME: recordings are just numbered.
     }
   }
+
+  Future<void> _connectImu(List<BluetoothService> services) async {
+    final service = services.where((s) => s.uuid == ImuUuids.service).firstOrNull;
+    if (service == null) return; // older firmware
+    BluetoothCharacteristic? find(Guid uuid) =>
+        service.characteristics.where((c) => c.uuid == uuid).firstOrNull;
+    final data = find(ImuUuids.data);
+    final control = find(ImuUuids.control);
+    final status = find(ImuUuids.status);
+    if (data == null || control == null || status == null) return;
+
+    try {
+      device.cancelWhenDisconnected(data.onValueReceived.listen((value) {
+        final packet = ImuPacket.parse(value);
+        if (packet != null) onImuPacket?.call(packet);
+      }));
+      device.cancelWhenDisconnected(status.onValueReceived.listen((value) {
+        final parsed = ImuStatus.parse(value);
+        if (parsed != null) onImuStatus?.call(parsed);
+      }));
+      await status.setNotifyValue(true);
+      await data.setNotifyValue(true);
+      final first = ImuStatus.parse(await status.read());
+      if (first != null) onImuStatus?.call(first);
+      _imuControl = control;
+    } catch (_) {
+      // The audio side works without the IMU: leave the IMU tab out.
+    }
+  }
+
+  Future<void> _imuWrite(List<int> value) async {
+    final control = _imuControl;
+    if (control == null) throw StateError('This firmware has no IMU service');
+    try {
+      await control.write(value);
+    } on FlutterBluePlusException catch (e) {
+      throw StateError(switch (e.code) {
+        0x06 => 'The board has no working IMU.',
+        0x13 => 'The board refused these IMU settings.',
+        _ => 'IMU command failed (${e.description ?? e.code}).',
+      });
+    }
+  }
+
+  /// IMU live view with the settings in config.json. Works during a recording too.
+  Future<void> startImuLive() => _imuWrite([ImuOp.start]);
+
+  Future<void> stopImuLive() => _imuWrite([ImuOp.stop]);
 
   Future<void> setClock(DateTime now) {
     final args = ByteData(10)

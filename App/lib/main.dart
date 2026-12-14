@@ -5,6 +5,8 @@ import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'audio_buffer.dart';
+import 'imu.dart';
+import 'imu_tab.dart';
 import 'live_tab.dart';
 import 'opengut_ble.dart';
 import 'playback_tab.dart';
@@ -39,12 +41,15 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   final StereoRingBuffer _buffer = StereoRingBuffer(seconds: 5);
+  final ImuBuffer _imuBuffer = ImuBuffer();
   Phase _phase = Phase.idle;
   int _tab = 0;
   List<ScanResult> _results = [];
   OpenGutConnection? _connection;
   OpenGutStatus? _status;
+  ImuStatus? _imuStatus;
   int _shownVersion = -1;
+  int _shownImuVersion = -1;
   Timer? _repaintTimer;
   StreamSubscription<List<ScanResult>>? _scanSub;
   StreamSubscription<BluetoothConnectionState>? _connSub;
@@ -52,10 +57,13 @@ class _HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
-    // Redraw at ~30 fps, only when new audio has arrived.
+    // Redraw at ~30 fps, only when new audio or IMU data has arrived.
     _repaintTimer = Timer.periodic(const Duration(milliseconds: 33), (_) {
-      if (_buffer.version != _shownVersion && mounted) {
-        setState(() => _shownVersion = _buffer.version);
+      if ((_buffer.version != _shownVersion || _imuBuffer.version != _shownImuVersion) && mounted) {
+        setState(() {
+          _shownVersion = _buffer.version;
+          _shownImuVersion = _imuBuffer.version;
+        });
       }
     });
   }
@@ -130,6 +138,10 @@ class _HomePageState extends State<HomePage> {
       onStatus: (status) {
         if (mounted) setState(() => _status = status);
       },
+      onImuPacket: _imuBuffer.addPacket,
+      onImuStatus: (status) {
+        if (mounted) setState(() => _imuStatus = status);
+      },
     );
 
     try {
@@ -148,12 +160,14 @@ class _HomePageState extends State<HomePage> {
           _phase = Phase.idle;
           _connection = null;
           _status = null;
+          _imuStatus = null;
         });
         _showError('Disconnected from ${device.platformName}');
       }
     });
 
     _buffer.clear();
+    _imuBuffer.clear();
     setState(() {
       _connection = connection;
       _phase = Phase.connected;
@@ -167,6 +181,7 @@ class _HomePageState extends State<HomePage> {
       _phase = Phase.idle;
       _connection = null;
       _status = null;
+      _imuStatus = null;
     });
     await connection?.disconnect();
   }
@@ -175,6 +190,8 @@ class _HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     final connection = _connection;
     final connected = _phase == Phase.connected && connection != null;
+    final hasImu = connected && connection.hasImu;
+    final tab = (!hasImu && _tab == 2) ? 0 : _tab;
 
     return Scaffold(
       appBar: AppBar(
@@ -193,7 +210,7 @@ class _HomePageState extends State<HomePage> {
           Phase.idle || Phase.scanning => _buildScanner(context),
           Phase.connecting => const Center(child: CircularProgressIndicator()),
           Phase.connected => IndexedStack(
-              index: _tab,
+              index: tab,
               children: [
                 LiveTab(
                   connection: connection!,
@@ -206,17 +223,26 @@ class _HomePageState extends State<HomePage> {
                   status: _status,
                   onError: _showError,
                 ),
+                if (hasImu)
+                  ImuTab(
+                    connection: connection,
+                    status: _status,
+                    imuStatus: _imuStatus,
+                    buffer: _imuBuffer,
+                    onError: _showError,
+                  ),
               ],
             ),
         },
       ),
       bottomNavigationBar: connected
           ? NavigationBar(
-              selectedIndex: _tab,
+              selectedIndex: tab,
               onDestinationSelected: (i) => setState(() => _tab = i),
-              destinations: const [
-                NavigationDestination(icon: Icon(Icons.graphic_eq), label: 'Live'),
-                NavigationDestination(icon: Icon(Icons.library_music), label: 'Playback'),
+              destinations: [
+                const NavigationDestination(icon: Icon(Icons.graphic_eq), label: 'Live'),
+                const NavigationDestination(icon: Icon(Icons.library_music), label: 'Playback'),
+                if (hasImu) const NavigationDestination(icon: Icon(Icons.screen_rotation_alt), label: 'IMU'),
               ],
             )
           : null,

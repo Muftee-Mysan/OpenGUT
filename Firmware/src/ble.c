@@ -20,11 +20,14 @@
 #include "SD.h"
 #include "app_config.h"
 #include "ble.h"
+#include "ble_imu.h"
+#include "imu.h"
+#include "imu_log.h"
 #include "led.h"
 #include "phone_stream.h"
 #include "remote.h"
 
-#define BLE_PROTOCOL_VERSION 2U
+#define BLE_PROTOCOL_VERSION 3U /* 3: IMU flags; IMU data and control in the IMU service (ble_imu.h) */
 #define BLE_NAME_PREFIX "OpenGUT-"
 #define BLE_CONNECTED_LED 4U
 #define BLE_AUDIO_HEADER_SIZE 4U
@@ -66,6 +69,8 @@
 #define BLE_STATUS_LOOPBACK BIT(2)
 #define BLE_STATUS_MODE_RUNNING BIT(3)
 #define BLE_STATUS_PHONE_STREAM BIT(4)
+#define BLE_STATUS_IMU_PRESENT BIT(5)   /* board has an IMU and config.json leaves it on */
+#define BLE_STATUS_IMU_LOGGING BIT(6)   /* the current recording has an _imu.csv */
 
 #define BLE_UUID_OPENGUT(id) BT_UUID_128_ENCODE(0x4f470000 | (id), 0x7e2b, 0x4c5e, 0x9b3a, 0x2d6f70656e47)
 
@@ -228,6 +233,14 @@ static size_t build_status(ble_status_t *status)
 
     if (Phone_Stream_Is_Active()) {
         flags |= BLE_STATUS_PHONE_STREAM;
+    }
+
+    if (Imu_Is_Present()) {
+        flags |= BLE_STATUS_IMU_PRESENT;
+    }
+
+    if (Imu_Log_Is_Open()) {
+        flags |= BLE_STATUS_IMU_LOGGING;
     }
 
     status->version = BLE_PROTOCOL_VERSION;
@@ -742,6 +755,8 @@ int Ble_Init(void)
     if (ret < 0) {
         return ret;
     }
+
+    (void)Ble_Imu_Init();
 
     k_work_queue_start(&ble_cmd_workq,
                        ble_cmd_stack,

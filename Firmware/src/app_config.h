@@ -24,6 +24,10 @@ typedef struct {
     uint32_t loopback_duration_ms;       /* 0 = loop back until Switch 2 */
     char recording_file_name[APP_CONFIG_NAME_MAX_LEN];
     char audio_file_name[APP_CONFIG_NAME_MAX_LEN];
+    bool imu;                        /* log the IMU with every recording (boards with an IMU) */
+    uint32_t imu_rate;               /* Hz: 25, 50, 100, 200 or 400 */
+    uint32_t imu_accel_range;        /* g: 2, 4, 8 or 16 */
+    uint32_t imu_gyro_range;         /* deg/s: 125, 250, 500, 1000 or 2000 */
 } app_config_t;
 
 /*

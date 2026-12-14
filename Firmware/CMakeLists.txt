@@ -4,6 +4,9 @@ cmake_minimum_required(VERSION 3.20.0)
 find_package(Zephyr REQUIRED HINTS $ENV{ZEPHYR_BASE})
 project(OpenGutv1)
 
+set(BHI360_DIR ${CMAKE_CURRENT_LIST_DIR}/lib/bhi360)
+file(GLOB BHI360_SOURCES ${BHI360_DIR}/*.c)
+
 target_sources(app PRIVATE
 	src/main.c
 	src/app_config.c
@@ -15,6 +18,15 @@ target_sources(app PRIVATE
 	src/Playback.c
 	src/SD.c
 	src/switches.c
+	src/imu.c
+	src/imu_log.c
+	src/imu_store.c
+	src/ble_imu.c
+	${BHI360_SOURCES}
 )
+
+# Bosch BHI360 SensorAPI + firmware image (lib/bhi360/README.md). Boards without an IMU
+# (v1) build stubs; the unused 88 KB image is then dropped by the linker.
+target_include_directories(app PRIVATE ${BHI360_DIR} ${BHI360_DIR}/firmware)
 
 set(pyocd_target_args "--allow-initial-erase")

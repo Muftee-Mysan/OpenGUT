@@ -88,6 +88,17 @@ class _ModeCardState extends State<ModeCard> {
                 ),
               ],
             ),
+            if (running && mode == BoardMode.record && (status?.version ?? 0) >= 3 && status!.imuPresent)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  status.imuLogging ? 'IMU: logging to _imu.csv' : 'IMU: not logging (see the IMU tab)',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: status.imuLogging ? theme.colorScheme.primary : theme.colorScheme.error,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
             if (!running && (status?.lastResult ?? 0) < 0)
               Padding(
                 padding: const EdgeInsets.only(top: 6),

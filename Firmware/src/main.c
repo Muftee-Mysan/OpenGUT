@@ -11,6 +11,8 @@
 #include "Playback.h"
 #include "app_config.h"
 #include "ble.h"
+#include "imu.h"
+#include "imu_log.h"
 #include "led.h"
 #include "phone_stream.h"
 #include "remote.h"
@@ -222,6 +224,9 @@ static int run_record_mode(stop_context_t *stop_context)
         return ret;
     }
 
+    /* IMU rows go to <file>_imu.csv while the WAV records (no-op without an IMU). */
+    Imu_Use(IMU_USER_RECORD, true, NULL);
+
     stop_context->duration_ms = config.recording_duration_seconds * 1000U;
     stop_context->started_at = k_uptime_get();
 
@@ -230,6 +235,7 @@ static int run_record_mode(stop_context_t *stop_context)
         k_sleep(K_MSEC(SWITCH_POLL_MS));
     }
 
+    Imu_Use(IMU_USER_RECORD, false, NULL);
     return PDM_Record_Stop();
 }
 
@@ -391,6 +397,20 @@ int main(void)
     ret = PDM_Init(config.sampling_rate, config.microphones);
     if (ret < 0) {
         Led_Blink_Forever(1U, ERROR_BLINK_ON_MS, ERROR_BLINK_OFF_MS);
+    }
+
+    {
+        const struct imu_stream_config imu_config = {
+            .rate_hz = (uint16_t)config.imu_rate,
+            .accel_range_g = (uint16_t)config.imu_accel_range,
+            .gyro_range_dps = (uint16_t)config.imu_gyro_range,
+            .gravity_rate_hz = (uint16_t)MIN(config.imu_rate, IMU_DEFAULT_GRAVITY_RATE_HZ),
+            .flags = IMU_DEFAULT_STREAM_FLAGS,
+        };
+
+        /* The IMU loads its firmware in the background (~2 s); recording does not wait for it. */
+        (void)Imu_Init(config.imu, &imu_config);
+        Imu_Log_Set_Wanted(config.imu && Imu_Is_Present());
     }
 
     mode = config.mode;

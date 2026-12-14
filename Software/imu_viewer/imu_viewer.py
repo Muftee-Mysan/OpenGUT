@@ -1,4 +1,4 @@
-"""OpenGUT IMU viewer: live BHI360 data over BLE from the IMU test firmware.
+"""OpenGUT IMU viewer: live BHI360 data over BLE from an OpenGUT board (firmware 1.2.0+).
 
     python imu_viewer.py                          # GUI
     python imu_viewer.py --headless -s 10         # stream 10 s, print stats and features
@@ -137,6 +137,8 @@ class ImuStream:
 
     def on_data(self, payload: bytes):
         seq, records = proto.parse_data(payload)
+        if seq is None:
+            return
         if self.last_seq is not None:
             gap = (seq - self.last_seq - 1) & 0xFF
             if gap and seq != 0:
@@ -245,21 +247,34 @@ class BleWorker:
     async def _connect(self, address):
         from bleak import BleakClient, BleakScanner
 
-        self.events.put(("log", "Scanning for OpenGUT-IMU..."))
+        self.events.put(("log", "Scanning for OpenGUT boards..."))
         if address:
             device = await BleakScanner.find_device_by_address(address, timeout=10.0)
+            candidates = [device] if device is not None else []
         else:
-            device = await BleakScanner.find_device_by_filter(
-                lambda d, adv: (d.name or adv.local_name or "").startswith(proto.DEVICE_NAME_PREFIX)
-                or proto.SERVICE_UUID in [u.lower() for u in adv.service_uuids],
-                timeout=15.0,
-            )
-        if device is None:
-            self.events.put(("error", "No OpenGUT-IMU device found"))
+            # Boards advertise as OpenGUT-XXXX. Older firmware nearby has no IMU service:
+            # try each board in turn, strongest signal first.
+            found = await BleakScanner.discover(timeout=6.0, return_adv=True)
+            candidates = [d for d, adv in found.values()
+                          if (d.name or adv.local_name or "").startswith(proto.BOARD_NAME_PREFIX)]
+            candidates.sort(key=lambda d: -(found[d.address][1].rssi or -127))
+        client = None
+        for device in candidates:
+            self.events.put(("log", f"Connecting to {device.name} ({device.address})..."))
+            attempt = BleakClient(device, disconnected_callback=lambda c: self.events.put(("disconnected", None)))
+            try:
+                await attempt.connect()
+            except Exception as exc:
+                self.events.put(("log", f"{device.name}: {exc}"))
+                continue
+            if attempt.services.get_service(proto.SERVICE_UUID) is not None:
+                client = attempt
+                break
+            self.events.put(("log", f"{device.name} has no IMU service, skipping"))
+            await attempt.disconnect()
+        if client is None:
+            self.events.put(("error", "No OpenGUT board with an IMU found"))
             return False
-        self.events.put(("log", f"Connecting to {device.name} ({device.address})..."))
-        client = BleakClient(device, disconnected_callback=lambda c: self.events.put(("disconnected", None)))
-        await client.connect()
         self.client = client
         await client.start_notify(proto.STATUS_UUID, lambda _, d: self.events.put(("status", bytes(d))))
         await client.start_notify(proto.DATA_UUID, lambda _, d: self.events.put(("data", bytes(d))))
@@ -1071,7 +1086,7 @@ def main():
                         help="calibrate: maximum tilt from level, degrees")
     parser.add_argument("-s", "--seconds", type=float, default=10.0, help="headless streaming time")
     parser.add_argument("--csv", help="headless: save samples to this CSV (long format t_s,sensor,x,y,z)")
-    parser.add_argument("--address", help="BLE address (default: first OpenGUT-IMU found)")
+    parser.add_argument("--address", help="BLE address (default: nearest OpenGUT board with an IMU)")
     parser.add_argument("--rate", type=int, default=proto.DEFAULT_RATE_HZ, choices=proto.RATES_HZ)
     parser.add_argument("--accel-range", type=int, default=proto.DEFAULT_ACCEL_RANGE_G, choices=proto.ACCEL_RANGES_G)
     parser.add_argument("--gyro-range", type=int, default=proto.DEFAULT_GYRO_RANGE_DPS,

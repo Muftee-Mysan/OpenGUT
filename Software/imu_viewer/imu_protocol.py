@@ -1,6 +1,7 @@
-"""BLE protocol of the OpenGUT IMU test firmware (Firmware/tests/imu).
+"""BLE protocol of the OpenGUT IMU service.
 
-Keep in step with Firmware/tests/imu/src/imu_ble.h and imu.h.
+Served by the OpenGUT firmware from v1.2.0 (Firmware/src/ble_imu.h, imu.h) next to
+its main service. See Firmware/README.md, "IMU service".
 """
 
 from __future__ import annotations
@@ -18,7 +19,7 @@ DATA_UUID = _uuid(0x0102)
 CONTROL_UUID = _uuid(0x0103)
 STATUS_UUID = _uuid(0x0104)
 
-DEVICE_NAME_PREFIX = "OpenGUT-IMU"
+BOARD_NAME_PREFIX = "OpenGUT-"  # boards advertise as OpenGUT-XXXX
 
 KIND_ACCEL = 0  # corrected accelerometer (accel range / 32768 g per count)
 KIND_GYRO = 1  # corrected gyroscope (gyro range / 32768 deg/s per count)
@@ -54,7 +55,7 @@ RATES_HZ = (25, 50, 100, 200, 400)
 ACCEL_RANGES_G = (2, 4, 8, 16)
 GYRO_RANGES_DPS = (125, 250, 500, 1000, 2000)
 
-STATES = {0: "booting", 1: "ready", 2: "streaming", 3: "error", 4: "busy (keep still)"}
+STATES = {0: "booting", 1: "ready", 2: "streaming", 3: "error", 4: "busy (keep still)", 5: "absent / off"}
 OPS = {0: "none", 1: "self-test", 2: "accel offsets", 3: "gyro calibration", 4: "save", 5: "clear", 6: "axis remap"}
 CAL_STORED, CAL_ORIENTATION, CAL_ACCEL_OFFSETS, CAL_GYRO_OFFSETS, CAL_GYRO_CRT = 1, 2, 4, 8, 16
 SELF_TEST_NOT_RUN = 0xFF
@@ -76,6 +77,8 @@ STAGES = {
 _RECORD = struct.Struct("<BIhhh")
 _STATUS_V1 = struct.Struct("<BBBbBBBBHHHffII")
 _STATUS_V2 = struct.Struct("<ffBBBbBBBB3h3h3B9b")
+_STATUS_V3 = struct.Struct("<BBII")
+USER_RECORD, USER_LIVE = 1, 2
 
 
 def start_command(
@@ -128,6 +131,11 @@ class ImuStatus:
     gyro_offset: tuple = (0, 0, 0)
     gyro_crt: tuple = (0, 0, 0)
     orientation: tuple = (1, 0, 0, 0, 1, 0, 0, 0, 1)
+    # version 3 (main firmware)
+    users: int = 0
+    log_open: int = 0
+    log_records: int = 0
+    log_dropped: int = 0
 
     @property
     def op_name(self) -> str:
@@ -175,6 +183,11 @@ class ImuStatus:
             f"gravity {self.gravity_rate_hz:.0f} Hz; linear {self.linear_accel_rate_hz:.0f} Hz; "
             f"sent {self.records_sent}, dropped {self.records_dropped}"
         )
+        if self.version >= 3:
+            who = [n for bit, n in ((USER_RECORD, "recording"), (USER_LIVE, "live")) if self.users & bit]
+            text += f"; users: {', '.join(who) or 'none'}"
+            if self.log_open:
+                text += f"; IMU log {self.log_records} rows, {self.log_dropped} dropped"
         if self.state == 3 or self.last_result != 0 or self.sensor_error != 0:
             text += (
                 f" | stage: {self.stage_name}, result {self.last_result}, "
@@ -190,11 +203,17 @@ def parse_status(payload: bytes) -> ImuStatus:
         return ImuStatus(*base)
     v2 = _STATUS_V2.unpack_from(payload, _STATUS_V1.size)
     extra = list(v2[:10]) + [tuple(v2[10:13]), tuple(v2[13:16]), tuple(v2[16:19]), tuple(v2[19:28])]
+    offset = _STATUS_V1.size + _STATUS_V2.size
+    if base[0] >= 3 and len(payload) >= offset + _STATUS_V3.size:
+        extra += list(_STATUS_V3.unpack_from(payload, offset))
     return ImuStatus(*base, *extra)
 
 
 def parse_data(payload: bytes) -> tuple[int, list[tuple[int, int, int, int, int]]]:
     """Return (sequence number, [(kind, ticks, x, y, z), ...])."""
+    if len(payload) < 2:
+        return None, []  # empty notification (seen once after subscribing): nothing to parse
     seq, count = payload[0], payload[1]
+    count = min(count, (len(payload) - 2) // _RECORD.size)
     records = [_RECORD.unpack_from(payload, 2 + i * _RECORD.size) for i in range(count)]
     return seq, records

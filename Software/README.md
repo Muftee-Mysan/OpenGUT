@@ -17,6 +17,8 @@ A Qt6-based Python GUI application for OpenGUT project. Originally developed by 
 ## IMU tools
 The BHI360 IMU (v3 board, firmware 1.2.0+) has its own tools in [`imu_viewer/`](imu_viewer): live view and calibration over Bluetooth, plus `imu_convert.py` and `imu_sync_check.py` for the `_imu.csv` file recorded next to each WAV. The configuration exported here leaves the IMU settings at their defaults (on, 100 Hz, ±4 g, ±250 °/s); to change them, add the `imu…` keys to `config.json` by hand ([firmware README](../Firmware/README.md#configjson)).
 
+Firmware updates over Bluetooth (firmware 2.0.0+): [`ota/`](ota).
+
 ## Installation
 
 0. Install Python 3.12.13

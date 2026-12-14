@@ -1,0 +1,34 @@
+# Fixed flash layout (nRF52840, 1 MB). Do not change addresses without a plan:
+#  - settings_storage stays at 0xFE000, where firmware up to 1.2.0 (no bootloader)
+#    kept the IMU calibration, so boards keep it when they move to this layout
+#  - every released image must use the same slot sizes, or updates fail
+mcuboot:
+  address: 0x0
+  size: 0xC000
+  region: flash_primary
+mcuboot_pad:
+  address: 0xC000
+  size: 0x200
+  region: flash_primary
+app:
+  address: 0xC200
+  size: 0x78E00
+  region: flash_primary
+mcuboot_primary:
+  address: 0xC000
+  size: 0x79000
+  span: [mcuboot_pad, app]
+  region: flash_primary
+mcuboot_primary_app:
+  address: 0xC200
+  size: 0x78E00
+  span: [app]
+  region: flash_primary
+mcuboot_secondary:
+  address: 0x85000
+  size: 0x79000
+  region: flash_primary
+settings_storage:
+  address: 0xFE000
+  size: 0x2000
+  region: flash_primary

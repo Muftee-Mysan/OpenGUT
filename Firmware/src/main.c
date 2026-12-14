@@ -13,6 +13,7 @@
 #include "ble.h"
 #include "imu.h"
 #include "imu_log.h"
+#include "ota.h"
 #include "led.h"
 #include "phone_stream.h"
 #include "remote.h"
@@ -287,6 +288,16 @@ static int run_mode(app_mode_t mode, bool phone_stream)
     (void)Remote_Take_Stop();
     wait_for_switch_release(2U);
 
+    if (ota_busy()) {
+        /* A firmware upload writes the flash, which stalls the CPU: no modes meanwhile. */
+        Remote_Set_Last_Result(-EBUSY);
+        Ble_Notify_Status();
+        error_blink(mode_led(mode));
+        Remote_Flush();
+        Switches_Clear_All();
+        return -EBUSY;
+    }
+
     status_blink_start(mode_led(mode));
     Remote_Set_Mode((uint8_t)mode, true);
     Ble_Notify_Status();
@@ -417,9 +428,15 @@ int main(void)
     Remote_Set_Mode((uint8_t)mode, false);
     Remote_Set_Playback_File(config.audio_file_name);
 
-    /* Bluetooth is optional: the PCB keeps working from the buttons without it. */
+    /* Bluetooth is optional: the PCB keeps working from the buttons without it.
+     * A new firmware on its test boot is only kept if Bluetooth works (no
+     * Bluetooth = no way to update again); the microphones are already up. */
     if (Ble_Init() < 0) {
+        ota_reject();
         error_blink(BLE_LED);
+    } else {
+        (void)ota_init();
+        ota_mark_healthy();
     }
 
     Switches_Clear_All();

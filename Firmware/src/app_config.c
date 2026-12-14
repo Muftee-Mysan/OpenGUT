@@ -6,8 +6,11 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include <zephyr/sys/util.h>
+
 #include "SD.h"
 #include "app_config.h"
+#include "imu.h"
 
 #define CONFIG_PATH "/SD:/config.json"
 #define CONFIG_BUFFER_SIZE 512
@@ -191,6 +194,50 @@ static void set_defaults(app_config_t *config)
     config->microphones = PDM_MICS_STEREO;
     (void)strcpy(config->recording_file_name, DEFAULT_RECORDING_FILE_NAME);
     (void)strcpy(config->audio_file_name, DEFAULT_AUDIO_FILE_NAME);
+    config->imu = true;
+    config->imu_rate = IMU_DEFAULT_RATE_HZ;
+    config->imu_accel_range = IMU_DEFAULT_ACCEL_RANGE_G;
+    config->imu_gyro_range = IMU_DEFAULT_GYRO_RANGE_DPS;
+}
+
+static bool value_in(uint32_t value, const uint32_t *allowed, size_t count)
+{
+    for (size_t i = 0; i < count; i++) {
+        if (value == allowed[i]) {
+            return true;
+        }
+    }
+    return false;
+}
+
+/* "imu", "imu_rate", "imu_accel_range", "imu_gyro_range"; missing keys keep the defaults. */
+static int parse_imu(const char *json, app_config_t *config)
+{
+    static const uint32_t rates[] = { 25U, 50U, 100U, 200U, 400U };
+    static const uint32_t accel_ranges[] = { 2U, 4U, 8U, 16U };
+    static const uint32_t gyro_ranges[] = { 125U, 250U, 500U, 1000U, 2000U };
+    int ret = optional(parse_json_bool(json, "imu", &config->imu));
+
+    if (ret == 0) {
+        ret = optional(parse_json_u32(json, "imu_rate", &config->imu_rate));
+    }
+    if (ret == 0) {
+        ret = optional(parse_json_u32(json, "imu_accel_range", &config->imu_accel_range));
+    }
+    if (ret == 0) {
+        ret = optional(parse_json_u32(json, "imu_gyro_range", &config->imu_gyro_range));
+    }
+    if (ret < 0) {
+        return ret;
+    }
+
+    if (!value_in(config->imu_rate, rates, ARRAY_SIZE(rates)) ||
+        !value_in(config->imu_accel_range, accel_ranges, ARRAY_SIZE(accel_ranges)) ||
+        !value_in(config->imu_gyro_range, gyro_ranges, ARRAY_SIZE(gyro_ranges))) {
+        return -EINVAL;
+    }
+
+    return 0;
 }
 
 int App_Config_Load(app_config_t *config)
@@ -266,5 +313,5 @@ int App_Config_Load(app_config_t *config)
         (void)strcpy(config->audio_file_name, DEFAULT_AUDIO_FILE_NAME);
     }
 
-    return 0;
+    return parse_imu(json, config);
 }

@@ -6,6 +6,7 @@ import 'dart:math' as math;
 
 import 'package:opengut_app/adpcm.dart';
 import 'package:opengut_app/audio_buffer.dart';
+import 'package:opengut_app/imu.dart';
 import 'package:opengut_app/opengut_ble.dart';
 
 /// Builds an Audio notification exactly as the firmware does.
@@ -180,5 +181,116 @@ void main() {
     expect(recording.displayName, 'rec0042_2026-10-12_14-30-05.wav');
     expect(stimulus.isRecording, isFalse);
     expect(stimulus.displayName, 'gut1.wav');
+  });
+
+  test('decodes the protocol v3 IMU flags in the main status', () {
+    final bytes = List<int>.filled(24, 0)
+      ..[0] = 3
+      ..[1] = 0x6A; // recording, mode running, IMU present, IMU logging
+    final status = OpenGutStatus.parse(bytes)!;
+
+    expect(status.recording, isTrue);
+    expect(status.imuPresent, isTrue);
+    expect(status.imuLogging, isTrue);
+    expect(status.streaming, isFalse);
+  });
+
+  /// Builds an IMU Data notification exactly as Firmware/src/ble_imu.c does.
+  List<int> imuPacket(int seq, List<List<int>> records) {
+    final data = ByteData(2 + records.length * 11)
+      ..setUint8(0, seq)
+      ..setUint8(1, records.length);
+    for (var i = 0; i < records.length; i++) {
+      final r = records[i];
+      data
+        ..setUint8(2 + i * 11, r[0])
+        ..setUint32(3 + i * 11, r[1], Endian.little)
+        ..setInt16(7 + i * 11, r[2], Endian.little)
+        ..setInt16(9 + i * 11, r[3], Endian.little)
+        ..setInt16(11 + i * 11, r[4], Endian.little);
+    }
+    return data.buffer.asUint8List();
+  }
+
+  test('parses IMU data packets and ignores the empty first notification', () {
+    expect(ImuPacket.parse([]), isNull);
+
+    final packet = ImuPacket.parse(imuPacket(5, [
+      [ImuKind.accel, 0xFFFFFFF0, 100, -200, 8192],
+      [ImuKind.gyro, 640, -1, 0, 32767],
+    ]))!;
+
+    expect(packet.seq, 5);
+    expect(packet.records.length, 2);
+    expect(packet.records[0].ticks, 0xFFFFFFF0);
+    expect(packet.records[0].z, 8192);
+    expect(packet.records[1].x, -1);
+
+    // A count larger than the payload is clamped.
+    final short = imuPacket(1, [
+      [0, 1, 2, 3, 4]
+    ])
+      ..[1] = 9;
+    expect(ImuPacket.parse(short)!.records.length, 1);
+  });
+
+  test('decodes an 80-byte v3 IMU status', () {
+    final d = ByteData(80)
+      ..setUint8(0, 3)
+      ..setUint8(1, 2) // streaming
+      ..setUint8(2, 12)
+      ..setUint16(8, 2380, Endian.little)
+      ..setUint16(10, 4, Endian.little)
+      ..setUint16(12, 250, Endian.little)
+      ..setFloat32(14, 100.3, Endian.little)
+      ..setFloat32(18, 100.3, Endian.little)
+      ..setUint32(22, 1234, Endian.little)
+      ..setFloat32(30, 50.1, Endian.little)
+      ..setUint8(38, 3)
+      ..setUint8(39, 2)
+      ..setUint8(42, 0)
+      ..setUint8(43, 0)
+      ..setUint8(44, 0x1F)
+      ..setUint8(70, 3) // record + live
+      ..setUint8(71, 1)
+      ..setUint32(72, 6043, Endian.little)
+      ..setUint32(76, 0, Endian.little);
+    final s = ImuStatus.parse(d.buffer.asUint8List())!;
+
+    expect(s.state, ImuState.streaming);
+    expect(s.kernelVersion, 2380);
+    expect(s.accelRangeG, 4);
+    expect(s.gyroRangeDps, 250);
+    expect(s.accelRateHz, closeTo(100.3, 1e-3));
+    expect(s.accuracyAccel, 3);
+    expect(s.selfTestPassed, isTrue);
+    expect(s.calibrationText, contains('axes remapped'));
+    expect(s.recordingUser, isTrue);
+    expect(s.liveUser, isTrue);
+    expect(s.logOpen, isTrue);
+    expect(s.logRecords, 6043);
+
+    // v1 status (30 bytes) still parses.
+    expect(ImuStatus.parse(List<int>.filled(30, 0))!.state, ImuState.booting);
+  });
+
+  test('IMU buffer counts lost packets and keeps time across the tick wrap', () {
+    final buffer = ImuBuffer();
+    buffer.addPacket(ImuPacket.parse(imuPacket(0, [
+      [ImuKind.accel, 0xFFFFFC00, 0, 0, 8192],
+    ]))!);
+    buffer.addPacket(ImuPacket.parse(imuPacket(1, [
+      [ImuKind.accel, 0x00000200, 0, 0, 8192],
+      [ImuKind.noMotion, 0x200, 0, 0, 0],
+    ]))!);
+    buffer.addPacket(ImuPacket.parse(imuPacket(4, [
+      [ImuKind.accel, 0x00000600, 64, 0, 8192],
+    ]))!);
+
+    expect(buffer.lostPackets, 2);
+    expect(buffer.accel.length, 3);
+    expect(buffer.accel.age(0), 0x600 + 0x400); // wrapped u32 ticks
+    expect(buffer.lastMotion, 'still');
+    expect(buffer.accel.mean(10)![0], closeTo(64 / 3, 1e-9));
   });
 }

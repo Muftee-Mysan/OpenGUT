@@ -19,6 +19,7 @@
 
 #include "PDM.h"
 #include "SD.h"
+#include "imu_log.h"
 
 #define PDM_SAMPLE_WIDTH 16U
 #define PDM_MONO_CHANNELS 1U
@@ -116,6 +117,7 @@ static int cmd_result;
 static volatile bool recording;
 static struct fs_file_t record_file;
 static uint32_t record_pcm_size;
+static uint32_t record_frames;
 static uint32_t record_blocks_since_sync;
 static int record_error;
 static int16_t mono_buffer[PDM_MAX_BLOCK_FRAMES];
@@ -325,6 +327,7 @@ static int record_close(void)
     int ret = finalize_wav_file(&record_file, record_channels(), capture_rate, record_pcm_size);
     int close_ret = fs_close(&record_file);
 
+    (void)Imu_Log_Close();
     recording = false;
     return (ret < 0) ? ret : close_ret;
 }
@@ -355,8 +358,11 @@ static int record_start(const char *file_path)
     }
 
     record_pcm_size = 0U;
+    record_frames = 0U;
     record_blocks_since_sync = 0U;
     record_error = 0;
+    /* IMU file next to the WAV; a failure there never stops the audio recording. */
+    (void)Imu_Log_Open(file_path, capture_rate, record_channels());
     recording = true;
 
     ret = capture_start();
@@ -383,7 +389,7 @@ static int record_stop(void)
     return ret;
 }
 
-static void record_process_block(const int16_t *frames, uint32_t frame_count)
+static void record_process_block(const int16_t *frames, uint32_t frame_count, int64_t arrived)
 {
     const void *data = frames;
     size_t size = (size_t)frame_count * PDM_STEREO_CHANNELS * PDM_BYTES_PER_SAMPLE;
@@ -408,6 +414,11 @@ static void record_process_block(const int16_t *frames, uint32_t frame_count)
     }
 
     record_pcm_size += (uint32_t)size;
+    record_frames += frame_count;
+
+    /* Clock sync for the IMU file: this many frames were recorded when the block arrived. */
+    Imu_Log_Audio_Sync(record_frames, arrived);
+    (void)Imu_Log_Service();
 
     if (++record_blocks_since_sync >= PDM_RECORD_SYNC_BLOCKS) {
         record_blocks_since_sync = 0U;
@@ -568,6 +579,7 @@ static void pdm_thread_entry(void *arg1, void *arg2, void *arg3)
         struct pdm_cmd cmd;
         void *block = NULL;
         uint32_t size = 0U;
+        int64_t arrived;
         int ret;
 
         /* Sleep until a command arrives while idle; poll between blocks while capturing. */
@@ -585,6 +597,7 @@ static void pdm_thread_entry(void *arg1, void *arg2, void *arg3)
         }
 
         ret = dmic_read(dmic_dev, 0, &block, &size, PDM_READ_TIMEOUT_MS);
+        arrived = k_uptime_ticks();
         if (ret < 0) {
             capture_failed(ret);
             continue;
@@ -599,7 +612,7 @@ static void pdm_thread_entry(void *arg1, void *arg2, void *arg3)
         }
 
         if (recording) {
-            record_process_block(block, size / (PDM_STEREO_CHANNELS * PDM_BYTES_PER_SAMPLE));
+            record_process_block(block, size / (PDM_STEREO_CHANNELS * PDM_BYTES_PER_SAMPLE), arrived);
         }
 
         k_mem_slab_free(&pdm_mem_slab, block);

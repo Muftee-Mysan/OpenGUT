@@ -27,7 +27,7 @@ The first OpenGUT board: a Fanstel BT840F (nRF52840) module with two PDM microph
 | [`Docs/`](Docs) | Schematic PDF, PCB PDF, BOM PDF, 3D model (`OpenGUT-v1.step`) |
 
 ## Firmware
-Use **`OpenGUT-Firmware-vX.Y.Z-board-v1.hex`** from the [releases](https://github.com/Muftee-Mysan/OpenGUT/releases). It is built with [`Firmware/boards/opengut_v1.overlay`](../../Firmware/boards/opengut_v1.overlay).
+v1 is no longer supported by new firmware. Use **`OpenGUT-Firmware-v1.1.0-board-v1.hex`** from release [v1.1.0](https://github.com/Muftee-Mysan/OpenGUT/releases/tag/v1.1.0), the last one for this board. It is built with [`Firmware/boards/opengut_v1.overlay`](https://github.com/Muftee-Mysan/OpenGUT/blob/v1.1.0/Firmware/boards/opengut_v1.overlay) (in the `v1.1.0` tag).
 
 > The v1 build of the current firmware has **not been tested on a v1 board yet**. Its pins come from the firmware that ran on v1 in April 2026 ([`Firmware/archive/2026-04_button-based`](../../Firmware/archive/2026-04_button-based)).
 

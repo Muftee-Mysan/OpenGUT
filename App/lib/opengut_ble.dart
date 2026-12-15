@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 
 import 'bs_analysis.dart';
@@ -299,7 +300,10 @@ class OpenGutConnection {
       timeout: const Duration(seconds: 15),
       mtu: 247, // matches the firmware: 60 stereo frames per packet
     );
-    mtu = device.mtuNow;
+    // A browser negotiates the MTU itself and does not report it (the plugin
+    // says 23). Chrome settles on 247 or more with this board; the SMP
+    // client steps down if a write turns out to be too long.
+    mtu = kIsWeb ? 247 : device.mtuNow;
 
     // Faster link: short connection interval and the 2M PHY. Both are requests.
     try {

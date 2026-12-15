@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -15,6 +16,7 @@ import 'imu_tab.dart';
 import 'live_tab.dart';
 import 'opengut_ble.dart';
 import 'playback_tab.dart';
+import 'smp.dart';
 import 'study/session_form.dart';
 import 'study/session_tracker.dart';
 import 'study/study_models.dart';
@@ -25,7 +27,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // The study (Study page) needs Firebase; everything else works without it.
   try {
-    await Firebase.initializeApp(options: StudyFirebase.android);
+    await Firebase.initializeApp(options: kIsWeb ? StudyFirebase.web : StudyFirebase.android);
   } catch (e) {
     debugPrint('Firebase not available: $e');
   }
@@ -186,7 +188,24 @@ class _HomePageState extends State<HomePage> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('$error')));
   }
 
+  /// Services the page uses besides the OpenGUT one. A browser hides every
+  /// service the page did not name when the user picked the board.
+  static final List<Guid> _webServices = [
+    OpenGutUuids.deviceInfo,
+    ImuUuids.service,
+    smpServiceUuid,
+  ];
+
   Future<bool> _ensureBluetooth() async {
+    if (kIsWeb) {
+      // The browser asks for permission itself when the user picks a board.
+      if (!await FlutterBluePlus.isSupported) {
+        _showError('This browser has no Web Bluetooth. Use Chrome or Edge on a computer '
+            'or an Android phone (not Safari or iPhone).');
+        return false;
+      }
+      return true;
+    }
     final granted = await [Permission.bluetoothScan, Permission.bluetoothConnect].request();
     if (granted.values.any((s) => !s.isGranted)) {
       _showError('Bluetooth permission is needed to find the OpenGUT board.');
@@ -218,8 +237,11 @@ class _HomePageState extends State<HomePage> {
     });
 
     try {
+      // In a browser this opens its board picker; the chosen board comes back
+      // as the only scan result.
       await FlutterBluePlus.startScan(
         withServices: [OpenGutUuids.service],
+        webOptionalServices: _webServices,
         timeout: const Duration(seconds: 10),
       );
       await FlutterBluePlus.isScanning.where((scanning) => !scanning).first;
@@ -299,6 +321,18 @@ class _HomePageState extends State<HomePage> {
     try {
       await Future.delayed(const Duration(seconds: 5));
       while (mounted && DateTime.now().isBefore(deadline) && _updater.expectsReconnect) {
+        // A browser cannot scan without asking the user again, but it can
+        // reconnect to the board picked before.
+        if (kIsWeb) {
+          if (await _connect(device, quiet: true)) {
+            final connection = _connection;
+            if (connection != null) await _updater.verify(connection);
+            if (!_updater.expectsReconnect) return;
+            continue;
+          }
+          await Future.delayed(const Duration(seconds: 3));
+          continue;
+        }
         BluetoothDevice? found;
         final sub = FlutterBluePlus.onScanResults.listen((results) {
           for (final r in results) {

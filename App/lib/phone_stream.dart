@@ -2,10 +2,11 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'package:flutter/services.dart';
+import 'package:file_picker/file_picker.dart';
 
 import 'adpcm.dart';
 import 'opengut_ble.dart';
+import 'platform/platform.dart' as platform;
 
 /// A phone audio file decoded to the board's stream format (8 kHz stereo 16-bit).
 class PhoneAudio {
@@ -20,24 +21,18 @@ class PhoneAudio {
 
   Duration get duration => Duration(milliseconds: frames * 1000 ~/ kPhoneStreamSampleRate);
 
-  static const _channel = MethodChannel('org.opengut/audio_decoder');
-
-  /// Decodes MP3/AAC/WAV/FLAC/OGG with Android's MediaCodec (see AudioDecoder.kt).
-  /// [source] is a file path or a content:// URI.
-  static Future<PhoneAudio> decode(String source, String name) async {
-    final result = await _channel.invokeMapMethod<String, Object?>('decode', {
-      'path': source,
-      'sampleRate': kPhoneStreamSampleRate,
-    });
-    if (result == null) throw StateError('Decoder returned nothing');
+  /// Decodes MP3/AAC/WAV/FLAC/OGG: Android's MediaCodec (AudioDecoder.kt) on
+  /// the phone, Web Audio in the browser.
+  static Future<PhoneAudio> decode(PlatformFile file) async {
+    final decoded = await platform.decodeAudio(file, kPhoneStreamSampleRate);
 
     // Copy into a fresh buffer: an Int16 view needs 2-byte alignment.
-    final pcm = Uint8List.fromList(result['pcm'] as Uint8List);
+    final pcm = Uint8List.fromList(decoded.pcm);
     return PhoneAudio(
-      name,
+      file.name,
       pcm.buffer.asInt16List(0, pcm.lengthInBytes ~/ 2),
-      result['sourceRate'] as int,
-      result['sourceChannels'] as int,
+      decoded.sourceRate,
+      decoded.sourceChannels,
     );
   }
 }

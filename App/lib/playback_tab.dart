@@ -190,8 +190,7 @@ class _PhoneStreamCardState extends State<PhoneStreamCard> {
       _audio = null;
     });
     try {
-      final source = picked.path ?? picked.uri.toString();
-      final audio = await PhoneAudio.decode(source, picked.name);
+      final audio = await PhoneAudio.decode(picked);
       if (mounted) setState(() => _audio = audio);
     } catch (e) {
       widget.onError('Could not open ${picked.name}: $e');

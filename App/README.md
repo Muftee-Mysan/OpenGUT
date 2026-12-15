@@ -1,4 +1,4 @@
-# OpenGUT Live (Android app)
+# OpenGUT Live (Android app and browser)
 
 Connects to an OpenGUT PCB over Bluetooth LE to:
 
@@ -14,6 +14,11 @@ Connects to an OpenGUT PCB over Bluetooth LE to:
 - **Update the board's firmware** (firmware 2.0.0+): install the latest release from GitHub, or a signed file on the phone, over Bluetooth
 
 Android 8.0 or newer with Bluetooth LE. Tested on a Samsung Galaxy S24+ (Android 16).
+
+**In a browser:** the same app runs at **https://open-gut.web.app** in Chrome or Edge on a computer (Windows, macOS, Linux, ChromeOS) or an Android phone, using Web Bluetooth. Safari and iPhones/iPads have no Web Bluetooth. Differences from the Android app:
+- downloads and CSVs go to the browser's Downloads folder, and an interrupted download starts again (keep the tab open until it finishes);
+- firmware updates install a file you choose: download the `…-update.bin` from the release page first (a browser cannot fetch GitHub's release files itself);
+- after a firmware update the page reconnects to the board you picked; if that fails, press **Find OpenGUT board** and pick it again.
 
 ---
 
@@ -111,6 +116,13 @@ storeFile=C:/path/to/opengut-release.jks
 
 That file and the keystore are **never committed** (see `android/.gitignore`). Without them the build falls back to the debug key, which is fine for your own testing. Published releases should always be signed with the same project key, so that updates install over earlier versions.
 
+### Browser version
+```bash
+flutter run -d chrome          # try it locally (Web Bluetooth works on localhost)
+flutter build web --release    # -> build/web
+```
+Publishing to https://open-gut.web.app (Firebase Hosting, needs access to the `open-gut` project): see [`firebase/README.md`](firebase/README.md#publish-the-browser-version).
+
 ### Code layout
 | File | What it does |
 |---|---|
@@ -128,6 +140,8 @@ That file and the keystore are **never committed** (see `android/.gitignore`). W
 | `lib/firebase_options.dart`, `firebase/` | The study's Firebase project, its Firestore rules and their tests |
 | `lib/smp.dart` | mcumgr SMP client and CBOR (from Lithira Budvin's App-Study) |
 | `lib/firmware.dart`, `lib/firmware_page.dart` | Firmware versions, GitHub release check, the update flow and its screen |
+| `lib/platform/` | What differs between Android and the browser: where files are saved, how downloads are kept, how phone audio is decoded (MediaCodec or Web Audio) |
+| `web/` | The browser page (`flutter build web`), published to open-gut.web.app |
 | `android/.../AudioDecoder.kt` | Native MP3/AAC/WAV/FLAC/OGG decoding (MediaCodec) and resampling to 8 kHz |
 
 ### Third-party licences

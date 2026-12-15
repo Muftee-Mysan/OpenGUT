@@ -56,10 +56,11 @@ class SmpImageSlot {
 }
 
 class SmpClient {
-  SmpClient._(this._char, this._mtu);
+  SmpClient._(this._char, int mtu) : _chunk = math.max(20, mtu - 3);
 
   final BluetoothCharacteristic _char;
-  final int _mtu;
+  /// Bytes per write: one ATT payload (MTU - 3). Smaller if the link refuses.
+  int _chunk;
   StreamSubscription<List<int>>? _sub;
   final _rx = BytesBuilder();
   int _seq = 0;
@@ -211,11 +212,7 @@ class SmpClient {
     try {
       // The SMP characteristic takes write-without-response, one ATT payload
       // (MTU - 3) per write; the board reassembles the packet.
-      final chunk = math.max(20, _mtu - 3);
-      for (var i = 0; i < pkt.length; i += chunk) {
-        await _char.write(Uint8List.sublistView(pkt, i, math.min(i + chunk, pkt.length)),
-            withoutResponse: true);
-      }
+      await _writePacket(pkt);
       final rsp = await done.future.timeout(timeout);
       final rc = rsp['rc'] ?? (rsp['err'] is Map ? (rsp['err'] as Map)['rc'] : null);
       if (rc is int && rc != 0) {
@@ -230,6 +227,32 @@ class SmpClient {
       if (identical(_waiting, done)) _waiting = null;
     }
   }
+
+  /// Sends [pkt] in writes of [_chunk] bytes. A browser does not report the
+  /// MTU, so the connection guesses; if the link refuses a write that size,
+  /// try the next smaller one. Only the first write of a packet can be
+  /// refused (the others are the same size or shorter), so nothing has reached
+  /// the board yet and the packet starts again.
+  Future<void> _writePacket(Uint8List pkt) async {
+    while (true) {
+      final chunk = _chunk;
+      try {
+        for (var i = 0; i < pkt.length; i += chunk) {
+          await _char.write(Uint8List.sublistView(pkt, i, math.min(i + chunk, pkt.length)),
+              withoutResponse: true);
+        }
+        return;
+      } catch (_) {
+        // A size that actually splits this write further.
+        final smaller = _fallbackChunks.where((c) => c < math.min(chunk, pkt.length));
+        if (smaller.isEmpty) rethrow;
+        _chunk = smaller.first;
+      }
+    }
+  }
+
+  /// ATT payloads for MTU 247, 185 (iOS / some browsers) and 23.
+  static const _fallbackChunks = [244, 182, 20];
 
   /// Notifications: one response, possibly split over several.
   void _onData(List<int> value) {

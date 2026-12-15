@@ -1,10 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 
 import 'opengut_ble.dart';
 import 'smp.dart';
@@ -154,27 +153,23 @@ class FirmwareRelease {
     return image;
   }
 
+  /// The release page, for downloading the update file by hand (a browser
+  /// cannot fetch GitHub's release files itself: they send no CORS header).
+  static String get releasesPage => 'https://github.com/$repo/releases/latest';
+
   static Future<Uint8List> _get(Uri url, {String? accept}) async {
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 15);
-    try {
-      final request = await client.getUrl(url);
-      request.headers.set(HttpHeaders.userAgentHeader, 'OpenGUT-Live');
-      if (accept != null) request.headers.set(HttpHeaders.acceptHeader, accept);
-      final response = await request.close().timeout(const Duration(seconds: 30));
-      if (response.statusCode == 404) {
-        throw const HttpException('No firmware release found.');
-      }
-      if (response.statusCode != 200) {
-        throw HttpException('GitHub answered ${response.statusCode}.');
-      }
-      final builder = BytesBuilder(copy: false);
-      await for (final chunk in response.timeout(const Duration(seconds: 30))) {
-        builder.add(chunk);
-      }
-      return builder.takeBytes();
-    } finally {
-      client.close();
+    final response = await http.get(url, headers: {
+      // Browsers set their own User-Agent and refuse to change it.
+      if (!kIsWeb) 'User-Agent': 'OpenGUT-Live',
+      'Accept': ?accept,
+    }).timeout(const Duration(seconds: 60));
+    if (response.statusCode == 404) {
+      throw const FormatException('No firmware release found.');
     }
+    if (response.statusCode != 200) {
+      throw FormatException('GitHub answered ${response.statusCode}.');
+    }
+    return response.bodyBytes;
   }
 }
 

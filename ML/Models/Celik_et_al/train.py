@@ -32,7 +32,9 @@ import matplotlib.pyplot as plt
 warnings.filterwarnings("ignore")
 
 # ---------------- USER CONFIG ----------------
-H5_PATH   = "cwt10ms_new2010_dp4_FRchanged/all_2010_dp4_event50.h5"  # precomputed features
+HERE = os.path.dirname(os.path.abspath(__file__))
+OUT       = os.environ.get("CELIK_OUT_DIR", HERE)   # where preprocess.py wrote the features
+H5_PATH   = os.path.join(OUT, "cwt10ms_new2010_dp4_FRchanged/all_2010_dp4_event50.h5")  # precomputed features
 
 # Train/Eval
 CONTEXT_RADIUS        = 20

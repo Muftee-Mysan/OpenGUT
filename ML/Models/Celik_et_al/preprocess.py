@@ -1,5 +1,5 @@
 # CWT → HDF5 feature generation
-# - LF: 80–400 Hz, HF: 500–1700 Hz
+# - LF: 80–450 Hz, HF: 450–1700 Hz (the original used 80–400 / 500–1700 Hz)
 # - RMS pooling: 10 ms window, 10 ms hop
 # - Event frames: 50% overlap; non-event: no overlap
 # - Labeling: any-overlap rule (isevent=1 if overlap exists)
@@ -14,9 +14,11 @@ import pywt
 from scipy.signal import resample_poly, butter, sosfiltfilt
 
 # ---------------- USER CONFIG ----------------
-DATA_DIR   =os.environ.get("BS_DATA_DIR", "../../datasets/bowel-sounds/data")
+HERE = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))   # ML/
+DATA_DIR   = os.environ.get("BS_DATA_DIR", os.path.join(PROJECT_ROOT, "datasets", "bowel-sounds", "data"))
 FILES_CSV  = os.path.join(DATA_DIR, "files.csv")
-OUT = os.environ.get("CELIK_OUT_DIR", ".")
+OUT = os.environ.get("CELIK_OUT_DIR", HERE)
 OUT_DIR    = os.path.join(OUT, "cwt10ms_new2010_dp4_FRchanged")
 
 EVENT50    = True  # True: sadece event karelerinde %50 overlap

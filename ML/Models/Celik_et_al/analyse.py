@@ -10,8 +10,11 @@ plt.ioff()
 #from IPython import get_ipython
 #get_ipython().run_line_magic("config", "InlineBackend.close_figures = True")
 
-RUN_DIR   = "cwt10ms_new2010_dp4/all_2010_dp4_event50_09091808/"
-DATA_DIR  = os.environ.get("BS_DATA_DIR", "../../datasets/bowel-sounds/data")
+HERE = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.abspath(os.path.join(HERE, "..", ".."))   # ML/
+OUT       = os.environ.get("CELIK_OUT_DIR", HERE)
+RUN_DIR   = os.path.join(OUT, "cwt10ms_new2010_dp4/all_2010_dp4_event50_09091808/")
+DATA_DIR  = os.environ.get("BS_DATA_DIR", os.path.join(PROJECT_ROOT, "datasets", "bowel-sounds", "data"))
 WAV_LIST  = ["242_c.wav", "0_p.wav","346_c.wav","161_a.wav"]   # istediğin dosyaları ekle
 DURATION_SEC = 2.0
 

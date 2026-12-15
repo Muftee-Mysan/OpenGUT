@@ -61,8 +61,11 @@ cd App
 flutter build web --release
 cd firebase
 npx firebase login
-npm run deploy:web    # firebase deploy --only hosting --project open-gut
+npm install           # once
+npm run deploy:web    # copies ../build/web to public/, then firebase deploy --only hosting --project open-gut
 ```
+
+Firebase only publishes a folder inside this one, hence the copy (`public/` is not committed). `deploy:web` touches only the website, never the Firestore rules.
 
 ## Project setup (once)
 

@@ -21,7 +21,7 @@ Software releases are listed first; the full project timeline (boards, enclosure
   - A session keeps the participant ID it was logged with.
 - **Browser version** (#16):
   - The same app runs in Chrome or Edge on a computer or Android phone, using Web Bluetooth: live view, IMU, Files and Analyse, phone playback (Web Audio), the Study page, and firmware updates from a chosen file.
-  - It will be published to open-gut.web.app, replacing App-Study's old web build, whose Bluetooth no longer matches the firmware.
+  - Published at **https://open-gut.web.app**, replacing App-Study's old web build, whose Bluetooth no longer matched the firmware.
   - Not available on Safari or iPhones/iPads, which have no Web Bluetooth.
 
 **ML** (#11, #14, Nadha Irshad)

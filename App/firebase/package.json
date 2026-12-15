@@ -5,7 +5,8 @@
   "scripts": {
     "test": "firebase emulators:exec --only firestore --project demo-opengut \"node rules_test.mjs\"",
     "deploy": "firebase deploy --only firestore:rules --project open-gut",
-    "deploy:web": "firebase deploy --only hosting --project open-gut"
+    "copy:web": "node -e \"const fs=require('fs');fs.rmSync('public',{recursive:true,force:true});fs.cpSync('../build/web','public',{recursive:true})\"",
+    "deploy:web": "npm run copy:web && firebase deploy --only hosting --project open-gut"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^4.0.1",

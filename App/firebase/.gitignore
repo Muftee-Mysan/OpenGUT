@@ -1,2 +1,5 @@
 node_modules/
 *.log
+# Copy of ../build/web made by npm run deploy:web
+public/
+.firebase/

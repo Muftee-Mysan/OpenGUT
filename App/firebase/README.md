@@ -5,7 +5,7 @@ The app's optional **Study** page keeps its accounts and recording logs in a Fir
 | File | What it is |
 |---|---|
 | `firestore.rules` | Who may read and write what. Deploy these before people use the study. |
-| `rules_test.mjs` | 53 checks of the rules in the Firestore emulator: every read and write the app makes, and what a participant or an outsider must not do |
+| `rules_test.mjs` | 58 checks of the rules in the Firestore emulator: every read and write the app makes, what a participant or an outsider must not do, and read-only access to App-Study's firmware releases |
 | `firebase.json`, `package.json` | Settings for the test and the deploy |
 | `../lib/firebase_options.dart` | The project the app connects to |
 

@@ -101,6 +101,17 @@ await check('A leaves (deletes users doc)', assertSucceeds(deleteDoc(doc(pa, 'us
 await check('A rejoins with the code', assertSucceeds(join(pa, 'pa', 'org1', 'ABC234')));
 await check('eve cannot read A users doc', assertFails(getDoc(doc(eve, 'users', 'pa'))));
 
+// App-Study's firmware releases: read-only for signed-in users.
+await env.withSecurityRulesDisabled(async (c) => {
+  await setDoc(doc(c.firestore(), 'firmware', 'latest'), { version: '1.0.0' });
+  await setDoc(doc(c.firestore(), 'firmware_releases', '1.0.0'), { url: 'x' });
+});
+await check('signed-in user reads the firmware release', assertSucceeds(getDoc(doc(pa, 'firmware', 'latest'))));
+await check('signed-in user reads a firmware version', assertSucceeds(getDoc(doc(eve, 'firmware_releases', '1.0.0'))));
+await check('nobody signed out reads the firmware release', assertFails(getDoc(doc(anon, 'firmware', 'latest'))));
+await check('owner cannot write a firmware release', assertFails(setDoc(doc(own, 'firmware', 'latest'), { version: '9.9.9' })));
+await check('eve cannot add a firmware version', assertFails(setDoc(doc(eve, 'firmware_releases', '9.9.9'), { url: 'evil' })));
+
 await env.cleanup();
 console.log(failures ? `${failures} FAILED` : 'all passed');
 process.exit(failures ? 1 : 0);

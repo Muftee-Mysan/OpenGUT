@@ -13,6 +13,10 @@ rules_version = '2';
 //   organizations/{orgId}/sessions/{id}  recording logs: the participant writes
 //                                        their own; owner/admins read all
 //
+//   firmware/*, firmware_releases/*      App-Study's firmware releases: read by
+//                                        anyone signed in, written only by
+//                                        tools/release_firmware.py (Admin SDK)
+//
 // Deploy: see App/firebase/README.md.
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -125,6 +129,18 @@ service cloud.firestore {
           && request.resource.data.participantId == resource.data.participantId;
         allow delete: if isManager(orgId);
       }
+    }
+
+    // Firmware releases for Lithira's App-Study (its Firebase-based updates).
+    // OpenGUT Live gets its updates from GitHub releases and does not use
+    // these. The Admin SDK skips these rules, so nobody writes from an app.
+    match /firmware/{doc} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+    match /firmware_releases/{version} {
+      allow read: if signedIn();
+      allow write: if false;
     }
   }
 }

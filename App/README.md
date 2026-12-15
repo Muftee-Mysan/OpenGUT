@@ -10,6 +10,7 @@ Connects to an OpenGUT PCB over Bluetooth LE to:
 - **Watch the IMU** (v3 board, firmware 1.2.0+): acceleration and rotation rate live, the IMU's state and calibration, and whether the current recording is logging the IMU
 - **Download recordings** (firmware 2.0.0+): copy recordings and their `_imu.csv` from the board's SD card to the phone, without taking the card out
 - **Analyse recordings** (firmware 2.0.0+): the board finds the bowel sounds in a recording on its card and sorts them into the six types of Du et al. (2018); the app shows the counts and events and saves them as CSV
+- **Take part in a study** (optional, needs internet to sign in): each recording is logged with the participant's position, meal and feelings, comments made during it, and its bowel-sound analysis; researchers see everyone's logs
 - **Update the board's firmware** (firmware 2.0.0+): install the latest release from GitHub, or a signed file on the phone, over Bluetooth
 
 Android 8.0 or newer with Bluetooth LE. Tested on a Samsung Galaxy S24+ (Android 16).
@@ -49,6 +50,18 @@ Android 8.0 or newer with Bluetooth LE. Tested on a Samsung Galaxy S24+ (Android
    - **Choose file** installs a signed `…-update.bin` or `zephyr.signed.bin` from the phone, for example a test build.
    - If the new firmware does not start, the board goes back to the previous one by itself and the app says so. Recordings, settings and the IMU calibration are kept.
    - A board with firmware older than 2.0.0 has no bootloader for this: flash 2.0.0 once with the DK ([Firmware README](../Firmware/README.md)).
+8. **Study** (🧪 button in the top bar; optional). This part is Lithira Budvin's study app (App-Study).
+   - **Create an account** with your name, email and password, then enter the **study code** your researcher gave you and agree to take part. You are shown under a participant ID, such as P-1A2B3; the researcher can change it to, for example, P001.
+   - The **Live** tab then shows **This recording**: set your position, meal and how you feel. When a recording starts (in the app or with Button 2 while connected), the app asks you to check these. A session is logged with the start time, the board's name and your answers.
+   - While recording, **Change** logs a timed update (for example "Position: Sitting → Lying down"). **Add a comment** logs a timed note (for example "cramps"). Changes in the first 2 minutes correct the starting details instead.
+   - When the recording stops, the end time and the recording's file on the card are added. **Analyse** on the Files tab then adds the bowel-sound counts to that session.
+   - The **Study** page lists your recordings by day. **Leave this study** stops logging; your logs stay with the researchers.
+   - **Researchers:** *I am a researcher: start a new study* creates a study and its code. You become its owner and see the supervisor dashboard:
+     - every session, filterable by participant and exportable as CSV to `Download/OpenGUT`
+     - participants: rename IDs, make admins, remove
+     - the options the form offers
+   - Logging works offline: answers are saved on the phone and uploaded when there is internet. Recordings made while the phone is not connected to the board are not logged.
+   - Where the data is kept and who can see it: [firebase/README.md](firebase/README.md).
 
 The live view is for watching only; full-quality audio is always recorded on the SD card.
 
@@ -111,6 +124,8 @@ That file and the keystore are **never committed** (see `android/.gitignore`). W
 | `lib/imu_tab.dart` | IMU tab: status card and live plots |
 | `lib/files_tab.dart` | Files tab: SD downloads with resume |
 | `lib/analysis_page.dart`, `lib/bs_analysis.dart` | Bowel-sound analysis of a recording on the board, its events and CSV |
+| `lib/study/` | Study page (Lithira Budvin's App-Study): sign-in, join or start a study, the recording form, session log, supervisor dashboard |
+| `lib/firebase_options.dart`, `firebase/` | The study's Firebase project, its Firestore rules and their tests |
 | `lib/smp.dart` | mcumgr SMP client and CBOR (from Lithira Budvin's App-Study) |
 | `lib/firmware.dart`, `lib/firmware_page.dart` | Firmware versions, GitHub release check, the update flow and its screen |
 | `android/.../AudioDecoder.kt` | Native MP3/AAC/WAV/FLAC/OGG decoding (MediaCodec) and resampling to 8 kHz |

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'bs_analysis.dart';
 import 'files_tab.dart';
 import 'opengut_ble.dart';
+import 'study/study_service.dart';
 
 /// Runs the board's bowel-sound analysis on one recording on its SD card and
 /// shows the events as they arrive. The board reads the file itself, so
@@ -32,6 +33,7 @@ class _AnalysisPageState extends State<AnalysisPage> {
   bool _cancelling = false;
   bool _showRejected = false;
   String? _savedTo;
+  bool _loggedToStudy = false;
   final Stopwatch _clock = Stopwatch();
   Timer? _paint;
 
@@ -88,6 +90,7 @@ class _AnalysisPageState extends State<AnalysisPage> {
       _summary = summary;
       _doneMs = summary.analysedMs;
       if (_totalMs < _doneMs) _totalMs = _doneMs;
+      _addToStudy(summary);
     } on OpenGutException catch (e) {
       _error = switch (e.code) {
         -4 => 'Cancelled.',
@@ -102,6 +105,25 @@ class _AnalysisPageState extends State<AnalysisPage> {
       _paint?.cancel();
       _clock.stop();
       if (mounted) setState(() => _running = false);
+    }
+  }
+
+  /// Signed in to a study: the summary goes into this recording's session log.
+  Future<void> _addToStudy(BsSummary summary) async {
+    final m = StudyService.instance.current.value;
+    if (m == null) return;
+    try {
+      final found = await StudyService.instance.addAnalysis(
+        m,
+        widget.file.name,
+        events: summary.kept,
+        perMinute: double.parse(summary.perMinute.toStringAsFixed(2)),
+        analysedSec: summary.analysedMs ~/ 1000,
+        byType: {for (var t = 0; t < kBsTypes.length; t++) kBsTypes[t]: summary.keptByType[t]},
+      );
+      if (found && mounted) setState(() => _loggedToStudy = true);
+    } catch (e) {
+      debugPrint('Could not add the analysis to the study: $e');
     }
   }
 
@@ -179,7 +201,8 @@ class _AnalysisPageState extends State<AnalysisPage> {
                         style: theme.textTheme.titleMedium),
                     const SizedBox(height: 4),
                     Text('$_rejected other sounds left out (outside sound, clicks, too long). '
-                        'Took ${(_clock.elapsedMilliseconds / 1000).toStringAsFixed(0)} s.',
+                        'Took ${(_clock.elapsedMilliseconds / 1000).toStringAsFixed(0)} s.'
+                        '${_loggedToStudy ? ' Added to the study log.' : ''}',
                         style: theme.textTheme.bodySmall),
                     const SizedBox(height: 8),
                     Wrap(spacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [

@@ -1,0 +1,14 @@
+{
+  "name": "opengut-study-rules",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project demo-opengut \"node rules_test.mjs\"",
+    "deploy": "firebase deploy --only firestore:rules --project open-gut"
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "firebase": "^11.10.0",
+    "firebase-tools": "^14.0.0"
+  }
+}

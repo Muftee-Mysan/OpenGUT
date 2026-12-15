@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_blue_plus/flutter_blue_plus.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import 'audio_buffer.dart';
 import 'files_tab.dart';
+import 'firebase_options.dart';
 import 'firmware.dart';
 import 'firmware_page.dart';
 import 'imu.dart';
@@ -13,8 +15,20 @@ import 'imu_tab.dart';
 import 'live_tab.dart';
 import 'opengut_ble.dart';
 import 'playback_tab.dart';
+import 'study/session_form.dart';
+import 'study/session_tracker.dart';
+import 'study/study_models.dart';
+import 'study/study_page.dart';
+import 'study/study_service.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  // The study (Study page) needs Firebase; everything else works without it.
+  try {
+    await Firebase.initializeApp(options: StudyFirebase.android);
+  } catch (e) {
+    debugPrint('Firebase not available: $e');
+  }
   runApp(const OpenGutApp());
 }
 
@@ -60,6 +74,12 @@ class _HomePageState extends State<HomePage> {
   final ValueNotifier<BoardLink> _link = ValueNotifier(const BoardLink(null, null));
   bool _reconnecting = false;
 
+  // Study: logs each board recording when signed in to a study.
+  StreamSubscription<Object?>? _authSub;
+  StreamSubscription<Membership?>? _memberSub;
+  SessionTracker? _tracker;
+  bool _studyFormOpen = false;
+
   void _publishLink() => _link.value = BoardLink(_connection, _status);
 
   @override
@@ -77,6 +97,74 @@ class _HomePageState extends State<HomePage> {
         });
       }
     });
+    _watchStudy();
+  }
+
+  void _watchStudy() {
+    if (Firebase.apps.isEmpty) return;
+    _authSub = StudyService.instance.authChanges().listen((user) {
+      _memberSub?.cancel();
+      _memberSub = null;
+      _setMembership(null);
+      if (user != null) {
+        _memberSub = StudyService.instance
+            .membership(user.uid)
+            .listen(_setMembership, onError: (_) => _setMembership(null));
+      }
+    });
+  }
+
+  void _setMembership(Membership? m) {
+    StudyService.instance.current.value = m;
+    if (m == null) {
+      _tracker?.dispose();
+      _tracker = null;
+    } else if (_tracker == null) {
+      _tracker = SessionTracker(m);
+    } else {
+      _tracker!.membership = m;
+    }
+    if (mounted) setState(() {});
+  }
+
+  /// Board status for the study log: a recording starting or stopping.
+  void _studyStatus(OpenGutConnection connection, OpenGutStatus status) {
+    final tracker = _tracker;
+    if (tracker == null) return;
+    final wasActive = tracker.active;
+    final ended = tracker.onStatus(status, deviceName: connection.device.platformName);
+    if (!wasActive && tracker.active && !tracker.confirmed) {
+      _editStudyContext(prompt: 'Recording started. Check that these are right for this recording.');
+    }
+    if (ended) _logRecordingFile(connection);
+  }
+
+  /// The newest recording on the card is the one that just ended.
+  Future<void> _logRecordingFile(OpenGutConnection connection) async {
+    try {
+      final files = await connection.listFiles();
+      final newest = files.where((f) => f.isRecording).firstOrNull;
+      if (newest != null) _tracker?.setRecordingFile(newest.name);
+    } catch (e) {
+      debugPrint('Could not find the recording file: $e');
+    }
+  }
+
+  /// "About this recording" form; [prompt] when asked as a recording starts.
+  Future<void> _editStudyContext({String? prompt}) async {
+    final tracker = _tracker;
+    if (tracker == null || _studyFormOpen || !mounted) return;
+    _studyFormOpen = true;
+    try {
+      final result = await showSessionForm(context, tracker.membership, tracker.context, prompt: prompt);
+      if (result != null) _tracker?.updateContext(result);
+    } finally {
+      _studyFormOpen = false;
+    }
+  }
+
+  void _openStudy() {
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const StudyPage()));
   }
 
   @override
@@ -87,6 +175,9 @@ class _HomePageState extends State<HomePage> {
     _connection?.disconnect();
     _updater.dispose();
     _link.dispose();
+    _authSub?.cancel();
+    _memberSub?.cancel();
+    _tracker?.dispose();
     super.dispose();
   }
 
@@ -152,6 +243,8 @@ class _HomePageState extends State<HomePage> {
       onStatus: (status) {
         if (mounted) setState(() => _status = status);
         _publishLink();
+        final current = _connection;
+        if (current != null) _studyStatus(current, status);
       },
       onImuPacket: _imuBuffer.addPacket,
       onImuStatus: (status) {
@@ -268,6 +361,12 @@ class _HomePageState extends State<HomePage> {
       appBar: AppBar(
         title: Text(connected ? connection.device.platformName : 'OpenGUT Live'),
         actions: [
+          if (Firebase.apps.isNotEmpty)
+            IconButton(
+              tooltip: 'Study',
+              icon: Icon(_tracker?.active ?? false ? Icons.science : Icons.science_outlined),
+              onPressed: _openStudy,
+            ),
           if (connected || _updater.running)
             IconButton(
               tooltip: 'Board firmware',
@@ -294,6 +393,9 @@ class _HomePageState extends State<HomePage> {
                   status: _status,
                   buffer: _buffer,
                   onError: _showError,
+                  studyCard: _tracker == null
+                      ? null
+                      : StudyRecordingCard(tracker: _tracker!, onEdit: _editStudyContext),
                 ),
                 PlaybackTab(
                   connection: connection,

@@ -18,8 +18,14 @@
 
 #define PHONE_STREAM_SAMPLE_RATE 8000U
 #define PHONE_STREAM_HEADER_SIZE 8U
-#define PHONE_STREAM_MAX_FRAMES 236U /* 8 + 236 bytes = one 244-byte ATT write */
-#define PHONE_STREAM_QUEUE_DEPTH 16U  /* ~470 ms of audio */
+/*
+ * Frames per packet, fixed: the I2S block is this size, so a shorter packet
+ * would play as a gap. 8 + 174 = 182 bytes = one write at ATT MTU 185, which
+ * is what iOS / iPadOS / macOS grant; Android's 247 carries it too.
+ */
+#define PHONE_STREAM_MAX_FRAMES 174U
+#define PHONE_STREAM_MIN_MTU (3U + PHONE_STREAM_HEADER_SIZE + PHONE_STREAM_MAX_FRAMES) /* 185 */
+#define PHONE_STREAM_QUEUE_DEPTH 16U  /* ~350 ms of audio (16 x 21.75 ms) */
 
 typedef bool (*phone_stream_stop_cb_t)(void *context);
 /* Hands credits back to the phone; also reports the underrun count. */

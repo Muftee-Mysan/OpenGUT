@@ -41,6 +41,13 @@ Project Outputs for */
 *.SchDocPreview
 *.PcbDocPreview
 
+# KiCad auto-generated files (backups, local view state, footprint cache)
+*-backups/
+*.kicad_prl
+fp-info-cache
+_autosave-*
+*.lck
+
 # Signing keys: never publish
 *.jks
 *.keystore

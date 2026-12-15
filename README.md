@@ -47,7 +47,8 @@ Full comparison: [`Hardware/README.md`](Hardware/README.md).
 1. **Download** from the [latest release](https://github.com/Muftee-Mysan/OpenGUT/releases/latest):
    - `OpenGUT-Live-vX.Y.Z.apk`: the Android app
    - `OpenGUT-Firmware-vX.Y.Z-board-v3.hex`: the firmware for the v3 board (v1 and v2: use [release v1.1.0](https://github.com/Muftee-Mysan/OpenGUT/releases/tag/v1.1.0); see [which file for which board](Firmware/README.md#which-file-for-which-board))
-2. **Flash the PCB** with an nRF52840 DK: [Firmware → Flash a ready-made firmware](Firmware/README.md#1-flash-a-ready-made-firmware-no-build-tools-needed).
+   - `OpenGUT-Firmware-vX.Y.Z-board-v3-update.bin`: the same firmware as an update over Bluetooth (from v2.0.0; the app installs it from its **Firmware** page)
+2. **Flash the PCB** with an nRF52840 DK: [Firmware → Flash a ready-made firmware](Firmware/README.md#1-flash-a-ready-made-firmware-no-build-tools-needed). Needed once: from v2.0.0 later updates go over Bluetooth.
 3. **Prepare a microSD card** (FAT32). Optionally put WAV stimuli in the root, and a `config.json` exported from the [desktop software](Software).
 4. **Install OpenGUT Live** on an Android phone: [App → Install the app](App/README.md#install-the-app-no-tools-needed).
 5. Switch the PCB on, open the app, tap **Find OpenGUT board**, and start recording or playback.

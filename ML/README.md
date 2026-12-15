@@ -17,7 +17,7 @@ Each folder says where its data goes.
 | [`Models/FISC-net-SP-device`](Models/FISC-net-SP-device) | Device-style features, the int8 model for the nRF52840, C feature code and benchmarks; also the optional "model gate" for the classifier |
 | [`Models/BS-SED-UNet`](Models/BS-SED-UNet) | Re-implementation of the sound-event-detection part of Zhang et al. (IEEE IoT J. 2025) |
 | [`Models/EffUNet`](Models/EffUNet) | Re-implementation of Baronetto et al. (JMIR AI 2024) frame-level event spotting |
-| [`Models/Celik_et_al`](Models/Celik_et_al) | CWT features + deep learning, based on Yusuf Celik's published code (CC BY 4.0, credited in its README) |
+| [`Models/Celik_et_al`](Models/Celik_et_al) | CWT features + deep learning, adapted from Y. Celik's published code (Zenodo, CC BY 4.0 / MIT; credited in its README) |
 | [`Bowel_Sound_Generation/Model_1`](Bowel_Sound_Generation/Model_1) | Synthetic bowel-sound generator after Du et al. (JASA 2018) |
 | [`annotator`](annotator) | Local web page to mark the classifier's events right or wrong by eye and ear; labels in `annotator/annotations/<name>/` |
 | [`annotator_denoised`](annotator_denoised) | The same for already-denoised (ANC) recordings, with the raw body microphone shown beside it |

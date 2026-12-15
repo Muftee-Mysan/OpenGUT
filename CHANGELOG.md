@@ -4,6 +4,59 @@ Software releases are listed first; the full project timeline (boards, enclosure
 
 ## Releases
 
+### v2.0.0, Dec 2026: updates over Bluetooth, downloads, bowel-sound analysis
+One firmware and one app: our v1.2.0 plus Lithira Budvin's firmware updates, SD downloads and on-board classifier (a C port of Nadha Irshad's `classify_bs.py`), and Ryo Hajika's iPhone fix and iOS app. **v3 board only.**
+
+> **Upgrading from v1.x needs one wired flash.** v2.0.0 adds the MCUboot bootloader, so flash `OpenGUT-Firmware-v2.0.0-board-v3.hex` once with the DK, using **sector erase**, not *Erase all*. The IMU calibration is kept because it stays at the same address (`0xFE000`). After that, updates come over Bluetooth.
+
+**Firmware 2.0.0**
+- **Firmware updates over Bluetooth** (#5):
+  - MCUboot (swap using move) checks every image against the OpenGUT signing key.
+  - A new image boots as a test. It confirms itself once Bluetooth is up. If it never does, the board goes back to the previous firmware at the next reset.
+  - Uploads and resets are refused while recording or streaming. Modes are blocked during an upload, and Status bit 7 shows *updating*.
+  - Device Information service: the firmware version and model `opengut-v3`.
+- **Download files from the SD card over Bluetooth** (#7):
+  - Recordings and their `_imu.csv`, at 63–70 kB/s.
+  - Downloads resume from an offset after a disconnect, and can be cancelled.
+  - A recording always takes priority: starting one stops a download.
+  - New opcodes `0x22` read, `0x23` cancel, `0x24` size.
+- **Bowel-sound analysis of a recording on the board** (#9):
+  - Opcode `0x25`. It finds bowel sounds and sorts them into the Du et al. (2018) types: SB, MB, CRS, HS, CS, UNC.
+  - Sounds caused by ambient noise, clicks or movement are marked as rejected.
+  - Signal features only, no ML model. It is a C port (Lithira Budvin) of Nadha Irshad's `classify_bs.py`.
+  - Speed: a 3 min recording takes about 2 min. Recordings are analysed after recording, not live.
+  - The types are not yet validated on real abdominal recordings. On a desk test, 56% matched the Python script's type.
+- **Loopback, SD playback and phone playback share one DAC buffer.** RAM use drops from 97% to 90%.
+- **Phone playback works with iPhones and iPads** (#12):
+  - Phone → actuator packets are now a fixed 174 frames, so they fit the 185-byte Bluetooth packets that Apple devices use.
+  - A smaller link is refused with `-122` instead of playing with gaps.
+- The Bluetooth protocol stays version 3; older apps keep working. New opcodes answer `-134` on older firmware, so the app can tell.
+
+**OpenGUT Live 2.0.0** (Android)
+- **Firmware page:**
+  - Shows the board's version and the latest GitHub release.
+  - Installs `…-board-v3-update.bin` from the release, after checking its size, SHA-256 and version. *Choose file* installs a test build from the phone.
+  - Reconnects by itself after the update and reports a rollback if the new firmware did not start.
+- **Files tab:**
+  - Lists the board's recordings; ✓ marks those already on the phone.
+  - *Download new* saves each recording with its IMU file to `Download/OpenGUT`. Downloads resume and can be cancelled.
+- **Analyse** on each recording:
+  - The board analyses the file without downloading it.
+  - The app shows bowel sounds per minute, the count per type next to the share in Du et al., and the event list.
+  - *Save CSV* writes `<recording>_bs_events.csv`.
+
+**iOS** (#12)
+- `App/iOS_native_app`: a native iPhone/iPad app (Ryo Hajika), with scan and connect, the three modes and live waveforms. Not yet tested on a device. Phone playback at the iPhone packet size was tested from Android.
+
+**PC tools**
+- `Software/ota/ota_update.py`: update a board over Bluetooth (`list`, `info`, `upload`).
+- `Software/board_files/board_files.py`:
+  - `list`, `get` and `getall` download recordings; downloads resume.
+  - `analyze` runs the board's analysis from the PC.
+- `Firmware/tools/bs_pc`: the board's classifier built for the PC, with `compare.py` to check it against the Python script.
+
+**Release files:** `OpenGUT-Firmware-v2.0.0-board-v3.hex` (wired flash, includes MCUboot), `OpenGUT-Firmware-v2.0.0-board-v3-update.bin` (update over Bluetooth), `OpenGUT-Live-v2.0.0.apk`.
+
 ### v1.2.0, Dec 2026: IMU
 - **Firmware 1.2.0, v3 board only.** v1 and v2 are no longer supported: their last firmware is [v1.1.0](https://github.com/Muftee-Mysan/OpenGUT/releases/tag/v1.1.0) (source in the `v1.1.0` tag).
 - **BHI360 IMU recorded with every WAV:** `REC/recNNNN_imu.csv` with accelerometer, gyroscope, gravity, linear acceleration and motion events (100 Hz, ±4 g, ±250 °/s by default), plus clock rows that put the IMU on the audio's time axis. The IMU runs only while recording or when the app asks. New `config.json` keys: `imu`, `imu_rate`, `imu_accel_range`, `imu_gyro_range`.
@@ -41,3 +94,4 @@ Software releases are listed first; the full project timeline (boards, enclosure
 | Oct – Dec 2026 | Hardware | **v4 / FYPv1** board in KiCad: nRF5340, nPM1300, four microphones; final revision 2 Dec 2026, ordered from JLCPCB |
 | 11 Dec 2026 | Firmware | **Release v1.1.0**: the same firmware for v1, v2 and v3 |
 | Dec 2026 | Firmware, App, Software | **Release v1.2.0**: BHI360 IMU recording, calibration and live view; v3 only (v1/v2 stay on v1.1.0) |
+| Dec 2026 | Firmware, App | **Release v2.0.0**: firmware updates over Bluetooth (MCUboot), SD downloads, bowel-sound analysis on the board; Lithira's OTA work and Ryo's iPhone fix and iOS app |

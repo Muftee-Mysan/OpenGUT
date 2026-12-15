@@ -302,7 +302,7 @@ Control opcodes (enable Response notifications to receive the replies):
 | `0x32` | – | All phone audio sent: play what is queued, then stop | – |
 | `0x40` | `i64 unix seconds, i16 UTC offset minutes` | Set the board clock (the app does this on connect) | – |
 
-**Phone → actuator stream.** Audio In takes packets of `u16 seq, i16 predictor L, u8 index L, i16 predictor R, u8 index R` followed by one byte per stereo frame (IMA ADPCM, left in the low nibble). 8 kHz stereo, up to 236 frames (29.5 ms) per packet, about 66 kbps. The phone sends one packet per credit; the board starts with 16 credits (~470 ms buffered) and hands one back for every packet it plays, so the DAC sets the pace. If the radio stalls, the board plays silence and counts an underrun.
+**Phone → actuator stream.** Audio In takes packets of `u16 seq, i16 predictor L, u8 index L, i16 predictor R, u8 index R` followed by one byte per stereo frame (IMA ADPCM, left in the low nibble). 8 kHz stereo, exactly 174 frames (21.75 ms) per packet, so one packet fits one write at ATT MTU 185, the most iOS grants; the board refuses Phone start with -EMSGSIZE (-122) on a smaller MTU. About 66 kbps. The phone sends one packet per credit; the board starts with 16 credits (~350 ms buffered) and hands one back for every packet it plays, so the DAC sets the pace. If the radio stalls, the board plays silence and counts an underrun.
 
 The app and the buttons control the same state; every change is pushed on Status. Mode and file selections are refused with `-EBUSY` (`-16`) while a mode is running.
 

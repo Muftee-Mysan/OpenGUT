@@ -9,6 +9,7 @@
 # Firmware and the OpenGUT Live app
 /Firmware/           @Muftee-Mysan @Lithirabudvin
 /App/                @Muftee-Mysan @Lithirabudvin
+/App/iOS_native_app/ @ryohajika @Muftee-Mysan
 
 # Classification (bowel-sound models, signal classifier, annotator)
 /ML/                 @NadhaIrshad

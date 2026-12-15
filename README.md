@@ -20,7 +20,7 @@ The gut plays a critical role in human physiology and cognition through the gut�
 | [`Hardware/`](Hardware) | Every PCB revision (v1, v2, v3, v4 / FYPv1): Altium and KiCad sources, JLCPCB order files (Gerbers, BOM, CPL), schematics, 3D models, photos |
 | [`Enclosure/`](Enclosure) | 3D-printable enclosures per board: CAD sources, STL files, assembly guide |
 | [`Firmware/`](Firmware) | Firmware for the v3 board: record (audio + IMU), playback, real-time loopback, Bluetooth LE; plus the [firmware history](Firmware/archive) |
-| [`App/`](App) | **OpenGUT Live** Android app: live microphone and IMU view, mode control, SD playback, streaming audio from the phone to the actuator |
+| [`App/`](App) | **OpenGUT Live** app for Android and the browser ([open-gut.web.app](https://open-gut.web.app)): live microphone and IMU view, mode control, SD playback, streaming audio from the phone to the actuator, study page |
 | [`Software/`](Software) | Desktop software: device configuration (`config.json`), waveform/spectrogram viewer, filtering (high-pass, AudioSep), annotation; [IMU viewer, calibration and IMU file tools](Software/imu_viewer) |
 | [`CHANGELOG.md`](CHANGELOG.md) | Release notes and the project timeline |
 
@@ -50,7 +50,7 @@ Full comparison: [`Hardware/README.md`](Hardware/README.md).
    - `OpenGUT-Firmware-vX.Y.Z-board-v3-update.bin`: the same firmware as an update over Bluetooth (from v2.0.0; the app installs it from its **Firmware** page)
 2. **Flash the PCB** with an nRF52840 DK: [Firmware → Flash a ready-made firmware](Firmware/README.md#1-flash-a-ready-made-firmware-no-build-tools-needed). Needed once: from v2.0.0 later updates go over Bluetooth.
 3. **Prepare a microSD card** (FAT32). Optionally put WAV stimuli in the root, and a `config.json` exported from the [desktop software](Software).
-4. **Install OpenGUT Live** on an Android phone: [App → Install the app](App/README.md#install-the-app-no-tools-needed).
+4. **Install OpenGUT Live** on an Android phone: [App → Install the app](App/README.md#install-the-app-no-tools-needed). Or, without installing, open **https://open-gut.web.app** in Chrome or Edge on a computer or Android phone.
 5. Switch the PCB on, open the app, tap **Find OpenGUT board**, and start recording or playback.
 
 The PCB also works without a phone: **Button 1** selects the mode (LED1 Record, LED2 Loopback, LED3 Playback) and **Button 2** starts and stops it.

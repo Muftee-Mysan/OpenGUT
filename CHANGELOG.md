@@ -4,6 +4,39 @@ Software releases are listed first; the full project timeline (boards, enclosure
 
 ## Releases
 
+### v2.1.0, Dec 2026: study page, browser version, ML research code
+**v3 board only.** Firmware 2.1.0 has no changes from 2.0.0; it is renumbered so that the app's Firmware page, which offers the update file of the latest release, finds a matching one. A board on 2.0.0 does not need it.
+
+**OpenGUT Live 2.1.0** (Android)
+- **Study page (optional)** (#10, Lithira Budvin's App-Study screens):
+  - Sign in, then start a study or join one with its 6-letter code.
+  - Each recording is logged with its context: position, meal, how you feel, notes, and comments made during it.
+  - The log also keeps the recording's SD file name and, after **Analyse**, the board's bowel-sound counts.
+  - Researchers (owner and admins) see every participant's sessions and can export CSV.
+  - Data is kept in the `open-gut` Firebase project. Audio stays on the board and the phone.
+  - The rest of the app works without signing in.
+- **Firestore rules** for the study (`App/firebase/firestore.rules`, 58 emulator checks, published):
+  - Participants see only their own data.
+  - Only the owner can make someone an admin; nobody can take over a study.
+  - A session keeps the participant ID it was logged with.
+- **Browser version** (#16):
+  - The same app runs in Chrome or Edge on a computer or Android phone, using Web Bluetooth: live view, IMU, Files and Analyse, phone playback (Web Audio), the Study page, and firmware updates from a chosen file.
+  - It will be published to open-gut.web.app, replacing App-Study's old web build, whose Bluetooth no longer matches the firmware.
+  - Not available on Safari or iPhones/iPads, which have no Web Bluetooth.
+
+**ML** (#11, #14, Nadha Irshad)
+- New `ML/` folder:
+  - the signal-based bowel-sound classifier (`classify_bs.py`; the board's analysis is its C port);
+  - re-implementations of FISC-Net, BS-SED-UNet, EffUNet, and Celik et al. (adapted from Y. Celik's published code, credited);
+  - an int8 model and C features for the nRF52840;
+  - a synthetic bowel-sound generator;
+  - two local annotation pages with the first labels.
+
+**Repository**
+- `.github/CODEOWNERS` asks the right people to review each folder, and a pull-request template (#4).
+
+**Release files:** `OpenGUT-Firmware-v2.1.0-board-v3.hex`, `OpenGUT-Firmware-v2.1.0-board-v3-update.bin`, `OpenGUT-Live-v2.1.0.apk`.
+
 ### v2.0.0, Dec 2026: updates over Bluetooth, downloads, bowel-sound analysis
 One firmware and one app: our v1.2.0 plus Lithira Budvin's firmware updates, SD downloads and on-board classifier (a C port of Nadha Irshad's `classify_bs.py`), and Ryo Hajika's iPhone fix and iOS app. **v3 board only.**
 
@@ -95,3 +128,4 @@ One firmware and one app: our v1.2.0 plus Lithira Budvin's firmware updates, SD 
 | 11 Dec 2026 | Firmware | **Release v1.1.0**: the same firmware for v1, v2 and v3 |
 | Dec 2026 | Firmware, App, Software | **Release v1.2.0**: BHI360 IMU recording, calibration and live view; v3 only (v1/v2 stay on v1.1.0) |
 | Dec 2026 | Firmware, App | **Release v2.0.0**: firmware updates over Bluetooth (MCUboot), SD downloads, bowel-sound analysis on the board; Lithira's OTA work and Ryo's iPhone fix and iOS app |
+| Dec 2026 | App, ML | **Release v2.1.0**: optional Study page (Firebase), browser version of the app (Web Bluetooth), `ML/` research code |

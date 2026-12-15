@@ -1,0 +1,20 @@
+{
+ "recording": "rec0055_2026-12-03_17-38-19.wav",
+ "annotator": "nadha2",
+ "saved": "2026-12-13 23:53:43",
+ "events": {
+  "555295-555500": {
+   "start_s": 555.295,
+   "end_s": 555.5,
+   "auto_type": "CRS",
+   "rejected": null,
+   "model_peak": null,
+   "verdict": "wrong",
+   "true_type": null,
+   "note": ""
+  }
+ },
+ "added": [],
+ "notes": "",
+ "complete": []
+}

@@ -85,6 +85,7 @@ class OpenGutException implements Exception {
         -22 => 'Invalid request.',
         -13 => 'Turn on the stream notifications first.',
         -134 => 'Only .wav files can be played.',
+        -122 => 'The Bluetooth link is too small for phone audio: disconnect and connect again.',
         -128 => 'SD card error: is a card inserted?',
         _ => 'The board reported error $code.',
       };

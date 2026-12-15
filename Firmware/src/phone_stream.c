@@ -17,7 +17,7 @@
 #define PHONE_BLOCK_SIZE (PHONE_STREAM_MAX_FRAMES * PHONE_CHANNELS * sizeof(int16_t))
 #define PHONE_I2S_BLOCK_COUNT 4U
 #define PHONE_PACKET_MAX (PHONE_STREAM_HEADER_SIZE + PHONE_STREAM_MAX_FRAMES)
-#define PHONE_PREFILL_PACKETS 8U     /* ~240 ms buffered before the DAC starts */
+#define PHONE_PREFILL_PACKETS 8U     /* ~175 ms buffered before the DAC starts */
 #define PHONE_START_TIMEOUT_MS 5000  /* give up if the phone never starts sending */
 #define PHONE_PACKET_WAIT_MS 40      /* a little over one packet of audio */
 #define PHONE_CREDIT_BATCH 4U

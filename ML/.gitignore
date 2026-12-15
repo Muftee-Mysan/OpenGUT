@@ -27,8 +27,8 @@ Models/FISC-net-SP-synth/data/
 Models/FISC-net-SP-device/data/
 Models/FISC-net-SP-device/models*/
 Models/FISC-net-SP-synth/models*/
-Models/Celik et al./cwt10ms_new2010_dp4/
-Models/Celik et al./cwt10ms_new2010_dp4_FRchanged/
+Models/Celik_et_al/cwt10ms_*/
+Models/Celik_et_al/*.h5
 Models/EffUNet/data/
 Models/EffUNet/models*/
 Models/EffUNet/pretrained/

@@ -14,9 +14,9 @@ import pywt
 from scipy.signal import resample_poly, butter, sosfiltfilt
 
 # ---------------- USER CONFIG ----------------
-DATA_DIR   ="/home/cse_g3/muftee-gut-stuff/datasets/bowel-sounds/data"
+DATA_DIR   =os.environ.get("BS_DATA_DIR", "../../datasets/bowel-sounds/data")
 FILES_CSV  = os.path.join(DATA_DIR, "files.csv")
-OUT = "/home/cse_g3/muftee-gut-stuff/Models/Ficek et al."
+OUT = os.environ.get("CELIK_OUT_DIR", ".")
 OUT_DIR    = os.path.join(OUT, "cwt10ms_new2010_dp4_FRchanged")
 
 EVENT50    = True  # True: sadece event karelerinde %50 overlap

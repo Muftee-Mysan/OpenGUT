@@ -1,10 +1,10 @@
 import 'dart:async';
-import 'dart:io';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
 import 'bs_analysis.dart';
-import 'files_tab.dart';
+import 'platform/platform.dart' as platform;
 import 'opengut_ble.dart';
 import 'study/study_service.dart';
 
@@ -140,12 +140,10 @@ class _AnalysisPageState extends State<AnalysisPage> {
   }
 
   Future<void> _saveCsv() async {
-    final dir = FilesTab.folder;
     try {
-      await dir.create(recursive: true);
-      final f = File('${dir.path}/${_baseName}_bs_events.csv');
-      await f.writeAsString(bsEventsCsv(widget.file.name, _events));
-      setState(() => _savedTo = f.path);
+      final where = await platform.saveFile(
+          '${_baseName}_bs_events.csv', utf8.encode(bsEventsCsv(widget.file.name, _events)));
+      setState(() => _savedTo = where);
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context)

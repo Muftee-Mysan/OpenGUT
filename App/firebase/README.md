@@ -52,6 +52,18 @@ npm run deploy        # firebase deploy --only firestore:rules --project open-gu
 
 Or paste `firestore.rules` into *Firebase console → Firestore Database → Rules* and publish.
 
+## Publish the browser version
+
+The browser version of the app (see the [App README](../README.md)) is served by Firebase Hosting at https://open-gut.web.app. This needs owner or editor access to the project.
+
+```
+cd App
+flutter build web --release
+cd firebase
+npx firebase login
+npm run deploy:web    # firebase deploy --only hosting --project open-gut
+```
+
 ## Project setup (once)
 
 The app uses the `open-gut` project. For a new project, or to register this app, follow these steps in the Firebase console:

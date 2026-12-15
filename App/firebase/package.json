@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "test": "firebase emulators:exec --only firestore --project demo-opengut \"node rules_test.mjs\"",
-    "deploy": "firebase deploy --only firestore:rules --project open-gut"
+    "deploy": "firebase deploy --only firestore:rules --project open-gut",
+    "deploy:web": "firebase deploy --only hosting --project open-gut"
   },
   "devDependencies": {
     "@firebase/rules-unit-testing": "^4.0.1",

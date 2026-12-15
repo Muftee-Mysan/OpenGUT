@@ -1,30 +1,25 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
-import 'package:permission_handler/permission_handler.dart';
 
 import 'analysis_page.dart';
 import 'opengut_ble.dart';
+import 'platform/platform.dart' as platform;
 
 /// Downloads recordings (WAV + _imu.csv) from the board's SD card into
-/// Download/OpenGUT on the phone, and starts the board's bowel-sound analysis
-/// of a recording. Firmware 2.0.0+ (opcodes 0x22-0x25).
+/// Download/OpenGUT on the phone (the Downloads folder in a browser), and
+/// starts the board's bowel-sound analysis of a recording. Firmware 2.0.0+
+/// (opcodes 0x22-0x25).
 ///
-/// An interrupted download stays as name.part and resumes from there.
+/// On the phone an interrupted download stays as name.part and resumes from
+/// there; in a browser it starts again.
 class FilesTab extends StatefulWidget {
   final OpenGutConnection connection;
   final OpenGutStatus? status;
   final void Function(Object error) onError;
 
   const FilesTab({super.key, required this.connection, required this.status, required this.onError});
-
-  /// Where downloads go. Android: the shared Download folder, so other apps
-  /// (file managers, Drive, a PC over USB) can see the files.
-  static Directory get folder => Platform.isAndroid
-      ? Directory('/storage/emulated/0/Download/OpenGUT')
-      : Directory('${Directory.systemTemp.path}/OpenGUT');
 
   /// The `_imu.csv` the firmware writes next to a recording.
   static String imuFileFor(String wavName) {
@@ -69,15 +64,10 @@ class _FilesTabState extends State<FilesTab> {
   bool get _busy => widget.status?.modeRunning ?? false;
   bool get _downloading => _transfer != null;
 
-  String _localPath(String name) => '${FilesTab.folder.path}/${name.split('/').last}';
-
   void _scanLocal() {
-    _local.clear();
-    final dir = FilesTab.folder;
-    if (!dir.existsSync()) return;
-    for (final f in dir.listSync().whereType<File>()) {
-      _local[f.uri.pathSegments.last] = f.lengthSync();
-    }
+    _local
+      ..clear()
+      ..addAll(platform.savedDownloads());
   }
 
   bool _isDownloaded(SdFile f) => _local[f.name.split('/').last] == f.size;
@@ -97,19 +87,11 @@ class _FilesTabState extends State<FilesTab> {
   }
 
   Future<bool> _ensureFolder() async {
-    final dir = FilesTab.folder;
     try {
-      await dir.create(recursive: true);
+      await platform.prepareDownloads();
       return true;
-    } catch (_) {
-      // Android 9/10: shared storage needs the storage permission.
-      if (await Permission.storage.request().isGranted) {
-        try {
-          await dir.create(recursive: true);
-          return true;
-        } catch (_) {}
-      }
-      widget.onError('Cannot write to ${dir.path}.');
+    } catch (e) {
+      widget.onError(e);
       return false;
     }
   }
@@ -139,7 +121,7 @@ class _FilesTabState extends State<FilesTab> {
       }
       if (mounted && count > 0 && !_cancelling) {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-            content: Text('Saved $count recording${count == 1 ? '' : 's'} to ${FilesTab.folder.path}')));
+            content: Text('Saved $count recording${count == 1 ? '' : 's'} to ${platform.downloadsLabel}')));
       }
     } catch (e) {
       if (!(e is OpenGutException && e.code == -4)) widget.onError(e);
@@ -150,22 +132,18 @@ class _FilesTabState extends State<FilesTab> {
   }
 
   Future<void> _downloadOne(String name, int size) async {
-    final path = _localPath(name);
-    final finished = File(path);
-    if (finished.existsSync() && finished.lengthSync() == size) return;
+    final fileName = name.split('/').last;
+    if (_local[fileName] == size) return;
 
-    final part = File('$path.part');
-    var offset = part.existsSync() ? part.lengthSync() : 0;
-    if (offset > size) offset = 0;
-
-    final transfer = _Transfer(name, size, offset);
+    final out = await platform.openDownload(fileName, size);
+    final transfer = _Transfer(name, size, out.offset);
     setState(() => _transfer = transfer);
-    final out = await part.open(mode: offset > 0 ? FileMode.append : FileMode.write);
     var lastPaint = 0;
+    var complete = false;
     try {
-      if (offset < size) {
-        await widget.connection.readFile(name, offset, (Uint8List data) {
-          out.writeFromSync(data);
+      if (out.offset < size) {
+        await widget.connection.readFile(name, out.offset, (Uint8List data) {
+          out.add(data);
           transfer.done += data.length;
           final now = transfer.clock.elapsedMilliseconds;
           if (now - lastPaint > 200 && mounted) {
@@ -174,11 +152,15 @@ class _FilesTabState extends State<FilesTab> {
           }
         });
       }
+      complete = true;
     } finally {
-      await out.close();
+      if (complete) {
+        await out.finish();
+        _local[fileName] = size;
+      } else {
+        await out.close();
+      }
     }
-    if (finished.existsSync()) await finished.delete();
-    await part.rename(path);
   }
 
   /// The board analyses the recording on its card; nothing is downloaded.
@@ -248,7 +230,9 @@ class _FilesTabState extends State<FilesTab> {
             ],
           ),
           const SizedBox(height: 8),
-          Text('Saved to ${FilesTab.folder.path}, with each recording\'s _imu.csv.',
+          Text(
+              'Saved to ${platform.downloadsLabel}, with each recording\'s _imu.csv.'
+              '${platform.resumesDownloads ? '' : ' Keep this tab open until a download finishes.'}',
               style: theme.textTheme.bodySmall),
           if (_busy)
             Padding(
@@ -259,7 +243,8 @@ class _FilesTabState extends State<FilesTab> {
                   leading: Icon(Icons.info_outline),
                   title: Text('The board is busy'),
                   subtitle: Text('Stop the recording, playback or loopback to download. '
-                      'A recording started during a download stops it; it resumes later.'),
+                      'A recording started during a download stops it'
+                      '${platform.resumesDownloads ? '; it resumes later.' : '.'}'),
                 ),
               ),
             ),

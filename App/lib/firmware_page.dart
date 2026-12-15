@@ -1,6 +1,6 @@
-import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
 import 'firmware.dart';
@@ -59,9 +59,7 @@ class _FirmwarePageState extends State<FirmwarePage> {
     final picked = await FilePicker.pickFile(type: FileType.any);
     if (picked == null) return;
     try {
-      final path = picked.path;
-      if (path == null) throw const FormatException('Cannot read this file.');
-      final image = McubootImage.parse(await File(path).readAsBytes());
+      final image = McubootImage.parse(await picked.readAsBytes());
       setState(() {
         _picked = image;
         _pickedName = picked.name;
@@ -202,11 +200,20 @@ class _FirmwarePageState extends State<FirmwarePage> {
                     Text(release.notes.trim(), maxLines: 8, overflow: TextOverflow.ellipsis),
                   ],
                   const SizedBox(height: 8),
-                  FilledButton.icon(
-                    onPressed: (connection == null || busy) ? null : () => _install(release.download),
-                    icon: const Icon(Icons.system_update),
-                    label: Text('Install ${release.tag}'),
-                  ),
+                  if (kIsWeb)
+                    // GitHub's release files send no CORS header, so the page
+                    // cannot fetch them: the user downloads the file instead.
+                    SelectableText(
+                      'In a browser: download ${release.assetName} from '
+                      '${FirmwareRelease.releasesPage}, then install it with Choose file below.',
+                      style: theme.textTheme.bodySmall,
+                    )
+                  else
+                    FilledButton.icon(
+                      onPressed: (connection == null || busy) ? null : () => _install(release.download),
+                      icon: const Icon(Icons.system_update),
+                      label: Text('Install ${release.tag}'),
+                    ),
                 ],
               ),
             ),

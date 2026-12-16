@@ -64,6 +64,7 @@
 #define BLE_OP_PHONE_CREDITS 0x31U /* board -> phone: [u16 credits][u16 underruns] */
 #define BLE_OP_PHONE_END 0x32U    /* all audio sent: play the rest, then stop */
 #define BLE_OP_SET_TIME 0x40U     /* [i64 unix seconds][i16 UTC offset minutes] */
+#define BLE_OP_ECHO 0x41U         /* [bytes] -> same bytes + [u64 board uptime, us]: link tests */
 #define BLE_RECORD_FOLDER "REC/"
 
 /* Response result byte: 0 done, 1 list entry (more follow), negative errno. */
@@ -601,6 +602,16 @@ static void handle_command(struct bt_conn *conn, const struct ble_command *comma
             ret = 0;
         }
         break;
+    case BLE_OP_ECHO: {
+        /* Answered at once and without a status update, so the round trip
+         * measures the link (Software/ble_test). */
+        uint8_t reply[BLE_CMD_MAX_LEN + sizeof(uint64_t)];
+
+        memcpy(reply, args, args_length);
+        sys_put_le64(k_ticks_to_us_floor64(k_uptime_ticks()), &reply[args_length]);
+        respond(conn, opcode, request_id, BLE_RESULT_OK, reply, args_length + sizeof(uint64_t));
+        return;
+    }
     default:
         ret = -ENOTSUP;
         break;

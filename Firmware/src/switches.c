@@ -8,6 +8,7 @@
 #include <zephyr/sys/atomic.h>
 
 #include "switches.h"
+#include "ble.h"
 
 #define SWITCH_DEBOUNCE_MS 20
 
@@ -44,6 +45,8 @@ static void switch_pressed_isr(const struct device *port,
             if ((now - last_press_ms[i]) >= SWITCH_DEBOUNCE_MS) {
                 last_press_ms[i] = now;
                 atomic_or(&switch_events, BIT(i));
+                /* Someone is handling the board: let the app find it quickly. */
+                Ble_Adv_Wake();
             }
             return;
         }

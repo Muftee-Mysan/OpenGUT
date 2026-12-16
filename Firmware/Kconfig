@@ -1,0 +1,25 @@
+# OpenGUT application options. Change them in prj.conf.
+
+menu "OpenGUT"
+
+config OPENGUT_LEDS
+	bool "Status LEDs"
+	default y
+	help
+	  Drive LED1-LED4 (mode, Bluetooth and error indications).
+	  Say n to keep them all off and save power. The red power LED
+	  is wired straight to VDD and is not affected.
+
+config OPENGUT_ADV_FAST_SECONDS
+	int "Fast advertising time (s)"
+	default 30
+	range 0 3600
+	help
+	  Seconds of fast advertising (100-150 ms) after power-on, a disconnect
+	  or a button press. After that the board advertises every 1-1.2 s, which
+	  saves power while no phone is around; the app still finds it, just up to
+	  about a second later. 0 = always fast (the behaviour before this option).
+
+endmenu
+
+source "Kconfig.zephyr"

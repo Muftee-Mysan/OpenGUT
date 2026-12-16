@@ -21,6 +21,10 @@
 int Ble_Init(void);
 bool Ble_Is_Connected(void);
 
+/* Back to fast advertising for CONFIG_OPENGUT_ADV_FAST_SECONDS (no-op while a
+ * phone is connected). Called on every button press; safe from an interrupt. */
+void Ble_Adv_Wake(void);
+
 /* Push the Status characteristic now (after a mode or file change). */
 void Ble_Notify_Status(void);
 

@@ -21,6 +21,8 @@ Firmware updates over Bluetooth (firmware 2.0.0+): [`ota/`](ota).
 
 Download recordings (WAV + `_imu.csv`) from the board's SD card over Bluetooth, without taking the card out (firmware 2.0.0+): [`board_files/`](board_files).
 
+Measure the Bluetooth link from a PC: round-trip latency, live-stream throughput, loss and jitter, download speed and end-to-end audio latency: [`ble_test/`](ble_test).
+
 ## Installation
 
 0. Install Python 3.12.13

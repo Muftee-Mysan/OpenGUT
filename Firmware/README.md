@@ -301,6 +301,7 @@ Control opcodes (enable Response notifications to receive the replies):
 | `0x31` | – | *(board → phone, unsolicited)* credits returned as packets play | `u16 credits, u16 underruns` |
 | `0x32` | – | All phone audio sent: play what is queued, then stop | – |
 | `0x40` | `i64 unix seconds, i16 UTC offset minutes` | Set the board clock (the app does this on connect) | – |
+| `0x41` | any bytes | Echo, answered at once: Bluetooth link tests ([`../Software/ble_test`](../Software/ble_test)) | the same bytes, then `u64 board uptime, µs` |
 
 **Phone → actuator stream.** Audio In takes packets of `u16 seq, i16 predictor L, u8 index L, i16 predictor R, u8 index R` followed by one byte per stereo frame (IMA ADPCM, left in the low nibble). 8 kHz stereo, exactly 174 frames (21.75 ms) per packet, so one packet fits one write at ATT MTU 185, the most iOS grants; the board refuses Phone start with -EMSGSIZE (-122) on a smaller MTU. About 66 kbps. The phone sends one packet per credit; the board starts with 16 credits (~350 ms buffered) and hands one back for every packet it plays, so the DAC sets the pace. If the radio stalls, the board plays silence and counts an underrun.
 

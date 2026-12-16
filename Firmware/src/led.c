@@ -62,7 +62,10 @@ int Led(uint8_t led_number, led_state_t state)
         return ret;
     }
 
-    return gpio_pin_set_dt(&leds[index], state == start);
+    /* CONFIG_OPENGUT_LEDS=n (prj.conf): keep every LED off to save power.
+     * The pins stay driven to the inactive level, so no LED current flows. */
+    return gpio_pin_set_dt(&leds[index],
+                           IS_ENABLED(CONFIG_OPENGUT_LEDS) && (state == start));
 }
 
 int Led_Set_Only(uint8_t led_number, led_state_t state)

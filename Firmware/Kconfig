@@ -1,0 +1,15 @@
+# OpenGUT application options. Change them in prj.conf.
+
+menu "OpenGUT"
+
+config OPENGUT_LEDS
+	bool "Status LEDs"
+	default y
+	help
+	  Drive LED1-LED4 (mode, Bluetooth and error indications).
+	  Say n to keep them all off and save power. The red power LED
+	  is wired straight to VDD and is not affected.
+
+endmenu
+
+source "Kconfig.zephyr"

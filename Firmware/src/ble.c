@@ -64,6 +64,7 @@
 #define BLE_OP_PHONE_CREDITS 0x31U /* board -> phone: [u16 credits][u16 underruns] */
 #define BLE_OP_PHONE_END 0x32U    /* all audio sent: play the rest, then stop */
 #define BLE_OP_SET_TIME 0x40U     /* [i64 unix seconds][i16 UTC offset minutes] */
+#define BLE_OP_ECHO 0x41U         /* [bytes] -> same bytes + [u64 board uptime, us]: link tests */
 #define BLE_RECORD_FOLDER "REC/"
 
 /* Response result byte: 0 done, 1 list entry (more follow), negative errno. */
@@ -141,6 +142,23 @@ static K_WORK_DEFINE(advertising_start_work, advertising_start_work_handler);
 static K_WORK_DEFINE(link_update_work, link_update_work_handler);
 static K_WORK_DEFINE(command_work, command_work_handler);
 static K_WORK_DELAYABLE_DEFINE(status_work, status_work_handler);
+
+/*
+ * Advertising: fast (100-150 ms) for CONFIG_OPENGUT_ADV_FAST_SECONDS after
+ * power-on, a disconnect or a button press, so the app finds the board at once;
+ * then slow (1-1.2 s, the Bluetooth GAP slow interval) to save power while no
+ * phone is around. CONFIG_OPENGUT_ADV_FAST_SECONDS=0 keeps it fast all the time.
+ */
+#define BLE_ADV_FAST BT_LE_ADV_CONN_FAST_2
+#define BLE_ADV_SLOW BT_LE_ADV_PARAM(BT_LE_ADV_OPT_CONN, BT_GAP_ADV_SLOW_INT_MIN, \
+                                     BT_GAP_ADV_SLOW_INT_MAX, NULL)
+static void advertising_slow_work_handler(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(advertising_slow_work, advertising_slow_work_handler);
+static atomic_t ble_ready;
+/* Set by a real disconnect. Stopping connectable advertising also frees a
+ * connection object and fires recycled(); only a disconnect may restart
+ * advertising from there, or each restart would trigger the next one. */
+static atomic_t readvertise_on_recycle;
 
 static ssize_t control_write(struct bt_conn *conn,
                              const struct bt_gatt_attr *attr,
@@ -584,6 +602,16 @@ static void handle_command(struct bt_conn *conn, const struct ble_command *comma
             ret = 0;
         }
         break;
+    case BLE_OP_ECHO: {
+        /* Answered at once and without a status update, so the round trip
+         * measures the link (Software/ble_test). */
+        uint8_t reply[BLE_CMD_MAX_LEN + sizeof(uint64_t)];
+
+        memcpy(reply, args, args_length);
+        sys_put_le64(k_ticks_to_us_floor64(k_uptime_ticks()), &reply[args_length]);
+        respond(conn, opcode, request_id, BLE_RESULT_OK, reply, args_length + sizeof(uint64_t));
+        return;
+    }
     default:
         ret = -ENOTSUP;
         break;
@@ -759,13 +787,65 @@ static void link_update_work_handler(struct k_work *work)
     bt_conn_unref(conn);
 }
 
+static bool phone_connected(void)
+{
+    struct bt_conn *conn = conn_get();
+
+    if (conn == NULL) {
+        return false;
+    }
+
+    bt_conn_unref(conn);
+    return true;
+}
+
+/* (Re)starts advertising with new parameters: the interval of a running
+ * advertising set cannot be changed, so it is stopped first. */
+static int advertising_restart(const struct bt_le_adv_param *param)
+{
+    (void)bt_le_adv_stop();
+    return bt_le_adv_start(param,
+                           advertising_data, ARRAY_SIZE(advertising_data),
+                           scan_response_data, ARRAY_SIZE(scan_response_data));
+}
+
+static int advertising_start_fast(void)
+{
+    int ret = advertising_restart(BLE_ADV_FAST);
+
+    if ((ret == 0) && (CONFIG_OPENGUT_ADV_FAST_SECONDS > 0)) {
+        (void)k_work_reschedule(&advertising_slow_work,
+                                K_SECONDS(CONFIG_OPENGUT_ADV_FAST_SECONDS));
+    }
+
+    return ret;
+}
+
 static void advertising_start_work_handler(struct k_work *work)
 {
     ARG_UNUSED(work);
 
-    (void)bt_le_adv_start(BT_LE_ADV_CONN_FAST_2,
-                          advertising_data, ARRAY_SIZE(advertising_data),
-                          scan_response_data, ARRAY_SIZE(scan_response_data));
+    if (!phone_connected()) {
+        (void)advertising_start_fast();
+    }
+}
+
+static void advertising_slow_work_handler(struct k_work *work)
+{
+    ARG_UNUSED(work);
+
+    /* A phone connected in the meantime: advertising has already stopped. */
+    if (!phone_connected()) {
+        (void)advertising_restart(BLE_ADV_SLOW);
+    }
+}
+
+void Ble_Adv_Wake(void)
+{
+    /* Safe from an interrupt: the restart runs on the system work queue. */
+    if (atomic_get(&ble_ready) != 0) {
+        (void)k_work_submit(&advertising_start_work);
+    }
 }
 
 static void connected(struct bt_conn *conn, uint8_t err)
@@ -777,6 +857,9 @@ static void connected(struct bt_conn *conn, uint8_t err)
     (void)k_mutex_lock(&ble_conn_lock, K_FOREVER);
     current_conn = bt_conn_ref(conn);
     k_mutex_unlock(&ble_conn_lock);
+
+    /* Connected: advertising has stopped, no switch to slow needed. */
+    (void)k_work_cancel_delayable(&advertising_slow_work);
 
     /*
      * The PHY and data length requests wait for the controller's reply, which
@@ -805,12 +888,17 @@ static void disconnected(struct bt_conn *conn, uint8_t reason)
     k_mutex_unlock(&ble_conn_lock);
 
     (void)Led(BLE_CONNECTED_LED, stop);
+
+    atomic_set(&readvertise_on_recycle, 1);
 }
 
 static void recycled(void)
 {
-    /* The connection object is free again: advertise for the next phone. */
-    (void)k_work_submit(&advertising_start_work);
+    /* The phone's connection object is free again: advertise for the next
+     * phone. Ignore the recycles caused by our own advertising restarts. */
+    if (atomic_cas(&readvertise_on_recycle, 1, 0)) {
+        (void)k_work_submit(&advertising_start_work);
+    }
 }
 
 BT_CONN_CB_DEFINE(ble_conn_callbacks) = {
@@ -856,9 +944,12 @@ int Ble_Init(void)
                           0,
                           K_NO_WAIT);
 
-    return bt_le_adv_start(BT_LE_ADV_CONN_FAST_2,
-                           advertising_data, ARRAY_SIZE(advertising_data),
-                           scan_response_data, ARRAY_SIZE(scan_response_data));
+    ret = advertising_start_fast();
+    if (ret == 0) {
+        atomic_set(&ble_ready, 1);
+    }
+
+    return ret;
 }
 
 bool Ble_Is_Connected(void)
